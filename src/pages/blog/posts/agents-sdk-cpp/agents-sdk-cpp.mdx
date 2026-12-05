@@ -1,0 +1,233 @@
+---
+slug: agents-sdk-cpp
+visibility: unlisted
+featured: false
+status: Working draft
+title: Building an Agent Harness in C++ with an Embedded LLM
+description: "Do you know what happens after you type a request into an agent? I built my own harness in C++ to find out. I use a simple Weather Agent to show how the loop works. The LLM runs on my own hardware with llama.cpp. Ask it for a forecast and the harness runs a tool that fetches it from Open-Meteo."
+keywords: "C++ · llama.cpp · Agent Harness · Local AI · Tool Calling"
+search: agents-sdk-cpp c++ llama.cpp gguf local llm agent harness weather agent open-meteo libcurl tool calling context compaction steering memory music production retrieval rag
+---
+
+import AgentLoop from './AgentLoop';
+import HarnessDiagrams from './HarnessDiagrams';
+import { Link } from 'react-router-dom';
+import GitHubIcon from '../../../../components/GitHubIcon';
+
+export const Thumbnail = AgentLoop;
+
+<p className="agents-sdk-cpp-repo-link">
+  <a className="text-link" href="https://github.com/jabrennem/agents-sdk-cpp" target="_blank" rel="noopener noreferrer">Check out agents-sdk-cpp on GitHub →</a>
+</p>
+
+<figure className="terminal-screenshot">
+  <img
+    src="/assets/media/agents-sdk-cpp/terminal-harness-weather.png"
+    alt="TerminalHarness shows the Myrtle Beach forecast request, a completed weather tool call, and the agent's reply with temperatures in Celsius."
+    width={1386}
+    height={412}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+  <figcaption>Weather Agent using the local harness</figcaption>
+</figure>
+
+<nav className="table-of-contents" aria-label="Table of contents">
+  <p className="eyebrow">On this page</p>
+  <ol>
+    <li><Link to="#agent-loop">What is a harness?</Link></li>
+    <li><Link to="#embedded-model">The embedded model</Link></li>
+    <li><Link to="#tools">Two weather tools</Link></li>
+    <li><Link to="#compaction">When the conversation fills up</Link></li>
+    <li><Link to="#steering">File-based steering</Link></li>
+    <li><Link to="#memory">Remembering a preference</Link></li>
+    <li><Link to="#session-recall">Picking up a saved conversation</Link></li>
+  </ol>
+</nav>
+
+Agentic coding has changed how we build software. A year or two ago, vibe coding filt experimental and almost taboo.
+Now it feels pretty mainstream, and many new people are joining the party with ideas they can finally build, even if
+they've never had to design software before. This made me think of my own workflow, and I realized I wanted
+to know what happens behind the scenes when I "talk" with a tool like Claude Code, so I built my own harness.
+
+I chose C++ for this harness because I could call llama.cpp directly from the application and learn more about what
+happens during LLM inference. Most of my career has been in Python, and working in C++ brought me back to thinking
+more explicitly about pointers, ownership, and how long objects need to stay alive. I was also surprised by how
+much parts of C++ had changed since I last used it. std::filesystem was one example. Working with paths felt more
+straightforward than I expected.
+
+I have a few agent projects in mind, and I wanted to see how far I could get with a local model and
+a simple harness. If I eventually use one with private information, I'd feel better keeping it on my machine.
+When the work fits on hardware I already own, I'd also rather run inference there and avoid sending that
+workload to a data center.
+
+In order to demonstrate what I learned, I walkthrough a simple Weather Agent. The model runs on my own hardware
+with llama.cpp, and the prompts and conversation history stay on my machine. To get the forecast, the tool sends
+Open-Meteo the city name first, then the coordinates and forecast options.
+
+<a
+  className="weather-quickstart"
+  href="https://github.com/jabrennem/agents-sdk-cpp/tree/main/examples/weather_agent"
+  target="_blank"
+  rel="noopener noreferrer"
+>
+  <span className="weather-quickstart-icon"><GitHubIcon /></span>
+  <span>
+    <strong>Weather Agent source and quickstart</strong>
+    <span className="weather-quickstart-caption">Try the example or share feedback on GitHub.</span>
+  </span>
+  <span className="weather-quickstart-arrow" aria-hidden="true">↗</span>
+</a>
+
+Now that I have a better handle on how the pieces fit together, and the agent works as expected. I'll get into
+how to evaluate it in a follow-up post.
+
+<h2 id="agent-loop">What is a harness?</h2>
+
+When LLMs first launched, single model calls were simple. You provided a prompt and got a response in natural
+language. This eventually led to conversations where the user and model would interact back and forth. The model
+could reference information in earlier turns and determine if it should call a tool to perform an action.
+The application code that manages this process is called a harness. The harness manages the conversation, runs
+the tools the model requests, and decides when to hand control back to the user.
+
+<HarnessDiagrams />
+
+For example, `agents-sdk-cpp` includes a class called `TerminalHarness` that implements a harness in an interactive terminal prompt.
+You can enter `/activity` to see what the harness did during the last agent loop. In the screenshot below, the harness reports
+2 model passes, and a tool call to fetch the forecast for Myrtle Beach.
+
+<figure className="terminal-screenshot" style={{ maxWidth: 683 }}>
+  <img
+    src="/assets/media/agents-sdk-cpp/terminal-harness-activity.png"
+    alt="TerminalHarness activity for a Myrtle Beach forecast, showing two model passes and the weather tool's arguments and runtime."
+    width={683}
+    height={244}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+</figure>
+
+<h2 id="embedded-model">The embedded model</h2>
+
+A goal of mine is to keep the library simple. To avoid running a separate model
+server or make network calls locally, I included the model directly in the
+harness. The SDK's LlamaCppModel class wraps llama.cpp so the harness can load a GGUF
+model from disk and run inference in the same process. The model generates its response
+entirely on my machine.
+
+The Weather Agent is a C++ executable and is easy to build. Run the commands below to build
+and execute the harness using a local Qwen model:
+
+```bash
+./build.sh --examples
+./build/weather_agent ~/Models/qwen2.5-3b/qwen2.5-3b-instruct-q4_k_m.gguf
+```
+
+Finding the right model is a separate topic. During testing, I used the `Qwen-2.5-3B-Instruct`
+model from `Hugging Face`. It is a 3B parameter model that is small enough to run on my laptop,
+but still capable of understanding the prompts and tool calls about weather.
+
+### Enable Prompt Caching
+
+I enabled prompt caching in the Weather Agent so llama.cpp can reuse work from the previous
+model call. When I ask a follow-up, much of the new prompt starts with the same conversation
+history. The model can reuse its cached state for those matching tokens and process only the
+rest of the prompt before it starts replying. That can make the first words of a follow-up
+appear sooner.
+
+To enable it, set `prompt_cache_retention` when you create the model.
+
+```cpp
+auto model = agents_sdk::LlamaCppModel::create({
+    .model_path = "/path/to/model.gguf",
+    .prompt_cache_retention = agents_sdk::PromptCacheRetention::MostRecentPrompt,
+});
+```
+
+Here’s what the Weather Agent reported when I tried a greeting and then asked for two forecasts.
+
+<table className="prompt-cache-metrics">
+  <thead>
+    <tr>
+      <th scope="col">Prompt</th>
+      <th scope="col">Tool call</th>
+      <th scope="col">Model passes</th>
+      <th scope="col">Prompt tokens reused</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>hello</code></td><td>None</td><td>1</td><td>0</td></tr>
+    <tr>
+      <td>What's the weather in Myrtle Beach, SC today?</td>
+      <td><code>weather_forecast</code></td><td>2</td><td>3,335</td>
+    </tr>
+    <tr>
+      <td>What's the weather in Columbus, OH today?</td>
+      <td><code>weather_forecast</code></td><td>2</td><td>3,666</td>
+    </tr>
+  </tbody>
+</table>
+
+The greeting starts with an empty cache. Each forecast takes two model passes. The first
+requests the tool, and the second reads the result and writes the reply. The terminal adds
+up reused tokens across both passes, so the same prompt prefix can count twice.
+
+<h2 id="tools">Two weather tools</h2>
+
+A forecast and a unit conversion sound close enough that it's worth trying both. Ask for
+today's forecast in Fahrenheit. The model can call `weather_forecast` with the city and
+`fahrenheit` set to true. The C++ handler validates those arguments and uses libcurl to
+retrieve the weather in the requested unit.
+
+Now ask “Convert 18°C to Fahrenheit.” The agent has a separate tool,
+`temperature_unit_conversion`, for exactly this case. Its handler can return 64.4°F locally.
+Type `/activity` after each prompt to see which handler ran, the arguments it received,
+and how much time went to inference and tool execution.
+
+{/* Screenshot: capture the standalone conversion and its /activity report. */}
+
+<h2 id="compaction">When the conversation fills up</h2>
+
+After a few forecasts, the prompt includes several cities, tool results, and replies. Every
+follow-up spends some of the model's finite context window on that history. The Weather Agent
+sets a soft threshold at 75% of the context window. When the rendered input reaches it, the harness
+can summarize older turns and preserve the most recent turn. The application keeps the full
+transcript.
+
+To see the difference in a short demo, ask about several cities, run `/context`, then
+`/compact` and `/context` again. The two readings show what changed in the input budget.
+
+{/* Screenshot: capture the before and after context readings from the same conversation. */}
+
+<h2 id="steering">File-based steering</h2>
+
+One choice I moved into `examples/weather_agent/weather-steering.md` was what to do when
+someone leaves the unit out. The file tells the model to use a remembered preference if one
+exists. Otherwise the forecast tool defaults to Celsius. An explicit request for Fahrenheit
+takes precedence. The same file asks for the location and timezone in the reply, so the reader
+can check which Columbus the tool found.
+
+Try “What's the weather in Columbus today?” with no saved temperature preference. This gives
+us a baseline for the same question in the next conversation.
+
+{/* Screenshot: unitless Columbus question and Celsius reply. */}
+
+<h2 id="memory">Remembering a preference</h2>
+
+Tell the agent “Remember that I prefer forecasts in Fahrenheit.” It can write that preference
+to its local Markdown store under `~/.weather-agent/memory/`. Start a fresh conversation with
+`/new` and repeat “What's the weather in Columbus today?”. Inspect the arguments with
+`/activity`. A Fahrenheit request in this new conversation is the behavior we're looking for.
+
+{/* Screenshot: capture /new, the unitless question, and the resulting forecast tool arguments. */}
+
+<h2 id="session-recall">Picking up a saved conversation</h2>
+
+Sometimes I want the earlier exchange itself. The Weather Agent saves sessions under
+`~/.weather-agent/sessions/`. Quit and relaunch it, list the saved conversations with
+`/sessions`, then enter `/resume ID` using the ID of the earlier multi-city conversation. Ask “Which
+cities did we compare?” That follow-up depends on the restored exchange. The temperature preference
+in the previous example was available even when we started a new one.
+
+{/* Screenshot: capture the session listing, resume command, and follow-up from the restored conversation. */}
+
+Before I give an agent access to a client's mix notes, I want to be able to explain its
+behavior this clearly.
