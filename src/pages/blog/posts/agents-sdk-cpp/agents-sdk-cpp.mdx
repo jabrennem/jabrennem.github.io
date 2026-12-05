@@ -127,11 +127,17 @@ but still capable of understanding the prompts and tool calls about weather.
 
 ### Enable Prompt Caching
 
-I enabled prompt caching in the Weather Agent so llama.cpp can reuse work from the previous
-model call. When I ask a follow-up, much of the new prompt starts with the same conversation
-history. The model can reuse its cached state for those matching tokens and process only the
-rest of the prompt before it starts replying. That can make the first words of a follow-up
-appear sooner.
+The bulk of the model work is in the function `generate` in `src/models/llama_cpp_model.cpp`,
+which processes a prompt and streams output text to the caller. It's complex and requires 
+its own post to explain. An important optimization in this function is prompt caching 
+between passes. 
+
+For example, I enabled prompt caching in the Weather Agent to cut down on repeated work each 
+time the agent loop calls the model. When the model asks for a forecast, the harness runs 
+the tool and adds the tool call and its result to the conversation. On the next pass, much 
+of the prompt still starts with the same instructions and conversation history. This saves 
+precious compute time especially when working in a local environment. The same pattern 
+applies when I ask a follow-up question.
 
 To enable it, set `prompt_cache_retention` when you create the model.
 
@@ -142,7 +148,8 @@ auto model = agents_sdk::LlamaCppModel::create({
 });
 ```
 
-Here’s what the Weather Agent reported when I tried a greeting and then asked for two forecasts.
+Here are some results from caching while conversing with the Weather Agent. I gave 
+it a greeting and then asked for two forecasts.
 
 <table className="prompt-cache-metrics">
   <thead>
@@ -166,9 +173,8 @@ Here’s what the Weather Agent reported when I tried a greeting and then asked 
   </tbody>
 </table>
 
-The greeting starts with an empty cache. Each forecast takes two model passes. The first
-requests the tool, and the second reads the result and writes the reply. The terminal adds
-up reused tokens across both passes, so the same prompt prefix can count twice.
+The greeting starts with an empty cache. Each forecast takes two model passes, and the
+terminal adds up reused tokens across both, so the same prompt prefix can count twice.
 
 <h2 id="tools">Two weather tools</h2>
 
