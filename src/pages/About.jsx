@@ -70,7 +70,7 @@ export default function About() {
       <div className="hero">
         <img className="headshot" src="/assets/media/josh-headshot-new-square.jpg" alt="Joshua Brenneman" />
         <div className="hero-content">
-          <p className="eyebrow">Data Architect · AWS Cloud &amp; Data Platforms</p>
+          <p className="eyebrow">Data Architect · Software Engineer · AWS Cloud</p>
           <h1>Joshua Brenneman</h1>
           <p className="supporting-copy">
             I've spent most of my career helping researchers solve complex problems in genomics, scientific computing,
