@@ -228,6 +228,26 @@ h2 { font-size: 1.15rem; letter-spacing: -0.025em; line-height: 1.25; margin-bot
 .harness-diagrams figcaption { color: var(--text); font-size: 0.9rem; font-weight: 700; margin-bottom: 0.5rem; }
 .harness-diagrams svg { display: block; font-size: 14px; width: 100%; }
 .harness-diagram-label { fill: var(--muted); font-size: 13px; }
+.tool-call-tradeoffs { margin: 1.5rem 0; max-width: 860px; }
+.tool-call-tradeoffs .harness-diagrams { margin: 0; }
+.tool-call-tradeoffs svg { font-size: 16px; }
+.tool-flow-model rect { fill: color-mix(in srgb, var(--accent) 14%, var(--surface)); stroke: var(--accent); }
+.tool-flow-forecast text { font-family: monospace; font-size: 13px; }
+.tool-flow-counts { color: var(--muted); display: block; font-size: 0.85rem; font-weight: 400; margin-top: 0.25rem; }
+.tool-call-tradeoffs > figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 0.75rem; }
+@media (max-width: 780px) {
+  .tool-call-tradeoffs .harness-diagrams {
+    display: flex;
+    gap: 1rem;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+    scroll-snap-type: x proximity;
+  }
+  .tool-call-tradeoffs .harness-diagrams > figure {
+    flex: 0 0 min(88%, 360px);
+    scroll-snap-align: start;
+  }
+}
 .architecture-diagram { margin: 0 0 2rem; overflow-x: auto; }
 .architecture-diagram svg { display: block; min-width: 600px; }
 .aws-credential { align-items: center; background: linear-gradient(120deg, #17273c, #232f3e); border: 1px solid #45566c; border-top: 3px solid #ff9900; border-radius: 8px; color: var(--text); display: grid; gap: 2rem; grid-template-columns: 150px minmax(0, 1fr); margin: 0 0 2rem; max-width: 900px; padding: 2rem; text-decoration: none; }

@@ -21,13 +21,69 @@ function FlowDiagram({ title, description, height, arrows, children }) {
   );
 }
 
-function FlowNode({ x, y, width, height = 40, label, children }) {
+function FlowNode({ x, y, width, height = 40, label, className, children }) {
   return (
-    <g>
+    <g className={className}>
       <rect x={x} y={y} width={width} height={height} rx="6" fill="var(--surface)" stroke="var(--border)" />
-      <text x={x + width / 2} y={y + 25} fill="var(--text)" textAnchor="middle">{label}</text>
+      <text x={x + width / 2} y={y + height / 2 + 5} fill="var(--text)" textAnchor="middle">{label}</text>
       {children}
     </g>
+  );
+}
+
+function ToolFlow({ title, counts, description, arrows, children }) {
+  return (
+    <FlowDiagram
+      title={<>{title}<span className="tool-flow-counts">{counts}</span></>}
+      description={description}
+      height={250}
+      arrows={arrows}
+    >
+      {children}
+      <FlowNode x={62} y={212} width={276} height={34} className="tool-flow-model" label="Model answers" />
+    </FlowDiagram>
+  );
+}
+
+export function ToolCallTradeoffs() {
+  return (
+    <figure className="tool-call-tradeoffs">
+      <div className="harness-diagrams" role="region" aria-label="Tool-call comparison panels" tabIndex={0}>
+        <ToolFlow
+          title="Sequential calls in one iteration"
+          counts="2 tool calls · 2 model passes"
+          description="The model requests both tools in one pass. The harness runs one after the other, then returns both results to the model."
+          arrows={['M200 38V71', 'M200 107V141', 'M200 177V210']}
+        >
+          <FlowNode x={62} y={4} width={276} height={34} className="tool-flow-model" label="Model requests both tools" />
+          <FlowNode x={110} y={73} width={180} height={34} label="Tool A" />
+          <FlowNode x={110} y={143} width={180} height={34} label="Tool B" />
+        </ToolFlow>
+
+        <ToolFlow
+          title="One call per iteration"
+          counts="2 tool calls · 3 model passes"
+          description="The model requests Tool A, sees its result, and decides how to call Tool B in a separate pass. A third model pass produces the answer."
+          arrows={['M200 38V54', 'M200 90V106', 'M200 142V158', 'M200 194V210']}
+        >
+          <FlowNode x={62} y={4} width={276} height={34} className="tool-flow-model" label="Model requests Tool A" />
+          <FlowNode x={110} y={56} width={180} height={34} label="Tool A" />
+          <FlowNode x={62} y={108} width={276} height={34} className="tool-flow-model" label="Model uses A’s result to request B" />
+          <FlowNode x={110} y={160} width={180} height={34} label="Tool B" />
+        </ToolFlow>
+
+        <ToolFlow
+          title="One combined tool"
+          counts="1 tool call · 2 model passes"
+          description="The model calls weather_forecast with fahrenheit set to true. The tool fetches the forecast in the requested unit and the model answers."
+          arrows={['M200 38V96', 'M200 152V210']}
+        >
+          <FlowNode x={62} y={4} width={276} height={34} className="tool-flow-model" label="Model requests a forecast in °F" />
+          <FlowNode x={52} y={98} width={296} height={54} className="tool-flow-forecast" label="weather_forecast(fahrenheit: true)" />
+        </ToolFlow>
+      </div>
+      <figcaption>A separate iteration lets the model use the forecast result to request the conversion.</figcaption>
+    </figure>
   );
 }
 

@@ -10,7 +10,7 @@ search: agents-sdk-cpp c++ llama.cpp gguf local llm agent harness weather agent 
 ---
 
 import AgentLoop from './AgentLoop';
-import HarnessDiagrams from './HarnessDiagrams';
+import HarnessDiagrams, { ToolCallTradeoffs } from './HarnessDiagrams';
 import { Link } from 'react-router-dom';
 import GitHubIcon from '../../../../components/GitHubIcon';
 
@@ -36,7 +36,7 @@ export const Thumbnail = AgentLoop;
   <ol>
     <li><Link to="#agent-loop">What is a harness?</Link></li>
     <li><Link to="#embedded-model">The embedded model</Link></li>
-    <li><Link to="#tools">Two weather tools</Link></li>
+    <li><Link to="#tools">Weather forecast tool</Link></li>
     <li><Link to="#compaction">When the conversation fills up</Link></li>
     <li><Link to="#steering">File-based steering</Link></li>
     <li><Link to="#memory">Remembering a preference</Link></li>
@@ -125,6 +125,32 @@ Finding the right model is a separate topic. During testing, I used the `Qwen-2.
 model from `Hugging Face`. It is a 3B parameter model that is small enough to run on my laptop,
 but still capable of understanding the prompts and tool calls about weather.
 
+### Model Prompt
+
+At any point, a user can see the last raw prompt that was sent to the model in the last turn using
+the `/prompt` command.
+
+<figure className="terminal-screenshot">
+  <img
+    src="/assets/media/agents-sdk-cpp/terminal-harness-prompt.png"
+    alt="Weather Agent terminal showing the start of the raw model prompt, including system instructions, forecast steering notes, and tool definitions."
+    width={1353}
+    height={321}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+  <figcaption>The opening lines of the Weather Agent’s raw model prompt, shown by <code>/prompt</code>.</figcaption>
+</figure>
+
+The harness builds the prompt from several pieces:
+
+  - agent instructions
+  - conversation history
+  - steering documentation if any
+  - tool definitions and call results if any
+
+We'll look at the steering and tool definitions in the next sections.
+
+
 ### Enable Prompt Caching
 
 The bulk of the model work is in the function `generate` in `src/models/llama_cpp_model.cpp`,
@@ -176,19 +202,64 @@ it a greeting and then asked for two forecasts.
 The greeting starts with an empty cache. Each forecast takes two model passes, and the
 terminal adds up reused tokens across both, so the same prompt prefix can count twice.
 
-<h2 id="tools">Two weather tools</h2>
+<h2 id="tools">Weather forecast tool</h2>
 
-A forecast and a unit conversion sound close enough that it's worth trying both. Ask for
-today's forecast in Fahrenheit. The model can call `weather_forecast` with the city and
-`fahrenheit` set to true. The C++ handler validates those arguments and uses libcurl to
-retrieve the weather in the requested unit.
+The difference between a simple chat model and a modern agent harness is the ability to
+call tools. The Weather Agent has a single tool in its arsenal - the `weather_forecast`
+tool. It takes a city name and returns a forecast for that location using Open-Meteo's
+free API. Optionally, the LLM can choose to translate the forecast into Fahrenheit based
+on the conversation.
 
-Now ask “Convert 18°C to Fahrenheit.” The agent has a separate tool,
-`temperature_unit_conversion`, for exactly this case. Its handler can return 64.4°F locally.
-Type `/activity` after each prompt to see which handler ran, the arguments it received,
-and how much time went to inference and tool execution.
+From the terminal prompt, you can list available tools and see what they do with `/tools`.
 
-{/* Screenshot: capture the standalone conversion and its /activity report. */}
+<figure className="terminal-screenshot">
+  <img
+    src="/assets/media/agents-sdk-cpp/terminal-harness-tools.png"
+    alt="The /tools command lists weather_forecast, which returns a city's current, high, and low temperatures in the requested unit."
+    width={1111}
+    height={87}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+</figure>
+
+I showed `/activity` earlier. You can use it to review the tool calls from the last
+iteration.
+
+<figure className="terminal-screenshot" style={{ maxWidth: 763 }}>
+  <img
+    src="/assets/media/agents-sdk-cpp/terminal-harness-activity-celsius.png"
+    alt="The /activity command shows two model passes and a completed Columbus, Ohio, forecast call with fahrenheit set to false."
+    width={763}
+    height={98}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+</figure>
+
+When I ask for a forecast in Fahrenheit, the model can call `weather_forecast` with the
+city and `fahrenheit` set to `true`. The C++ handler validates those arguments and uses
+libcurl to retrieve the weather in the requested unit.
+
+<figure className="terminal-screenshot" style={{ maxWidth: 784 }}>
+  <img
+    src="/assets/media/agents-sdk-cpp/terminal-harness-activity-fahrenheit.png"
+    alt="The Weather Agent gives a Columbus, Ohio, forecast in Fahrenheit, and /activity shows the completed weather_forecast call with fahrenheit set to true."
+    width={784}
+    height={266}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+</figure>
+
+### Tradeoff when working with multiple tools
+
+I chose to keep the Weather Agent simple and use one tool that fetches the forecast in the requested
+unit. A separate conversion tool would need the forecast temperatures as input. The harness could
+pass those values directly to the conversion tool, or the model could read the result and request
+the conversion in the next iteration.
+
+A tradeoff of designing local agents is how much you want to split up the work. My weather forecast
+tool might be more monolithic than smaller functions, but it keeps the agent loop fast and simple.
+
+<ToolCallTradeoffs />
 
 <h2 id="compaction">When the conversation fills up</h2>
 
