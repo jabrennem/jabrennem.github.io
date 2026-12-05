@@ -4,14 +4,19 @@ import PostCard from '../../components/PostCard';
 
 const POSTS_PER_PAGE = 10;
 
+const recentPosts = [...publicPosts].sort((a, b) => {
+  if (!a.date || !b.date) return Number(Boolean(a.date)) - Number(Boolean(b.date));
+  return b.date.localeCompare(a.date);
+});
+
 export default function Blog() {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return publicPosts;
-    return publicPosts.filter((p) => p.search.includes(q));
+    if (!q) return recentPosts;
+    return recentPosts.filter((p) => p.search.includes(q));
   }, [query]);
 
   const pageCount = Math.max(1, Math.ceil(matches.length / POSTS_PER_PAGE));

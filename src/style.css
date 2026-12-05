@@ -194,7 +194,7 @@ h2 { font-size: 1.15rem; letter-spacing: -0.025em; line-height: 1.25; margin-bot
 .project-tags { display: flex; flex-wrap: wrap; gap: 0.45rem; list-style: none; margin: 1.5rem 0; padding: 0; }
 .project-tags li { border: 1px solid var(--border); color: var(--muted); font-size: 0.82rem; padding: 0.2rem 0.55rem; }
 .project-notes-link { margin-top: 1.35rem; }
-.writing-series { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); max-width: 800px; }
+.writing-series { display: grid; gap: 1rem; grid-auto-rows: 1fr; grid-template-columns: minmax(0, 1fr); max-width: 800px; }
 .featured-project-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(260px, 320px)); justify-content: center; }
 .article-tools { margin: 0 0 1.5rem; }
 .search-label { display: block; font-size: 0.9rem; font-weight: 700; margin-bottom: 0.5rem; }
@@ -218,6 +218,10 @@ h2 { font-size: 1.15rem; letter-spacing: -0.025em; line-height: 1.25; margin-bot
 .post-card-thumbnail { margin: 1.25rem 0 0; opacity: 0.85; pointer-events: none; }
 .post-card-thumbnail .architecture-diagram { margin: 0; overflow: hidden; padding-right: 0.75rem; }
 .post-card-thumbnail .architecture-diagram svg { min-width: 0; }
+.writing-series > .post-card { display: flex; flex-direction: column; }
+.writing-series > .post-card > h2 { text-wrap: wrap; }
+.writing-series .post-card-thumbnail { margin-top: auto; padding-top: 1.25rem; }
+.writing-series .agent-loop { margin: 0; max-width: 14rem; }
 .agent-loop { margin: 1.5rem 0; max-width: 560px; }
 .harness-diagrams { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); margin: 1.5rem 0; max-width: 860px; }
 .blog-article .blog-content .harness-diagrams > figure { margin: 0; max-width: 420px; }
@@ -374,6 +378,15 @@ h2 { font-size: 1.15rem; letter-spacing: -0.025em; line-height: 1.25; margin-bot
   .audio-gallery figcaption { display: none; }
   .spotify-embed { margin-top: 1rem; }
   .page-intro { padding: 3.5rem 0 2.75rem; }
+  .featured-project-grid {
+    display: flex;
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding: 0.125rem 0 0.75rem;
+    scroll-snap-type: x proximity;
+  }
+  .featured-project-grid > .post-card { flex: 0 0 min(80%, 320px); scroll-snap-align: start; }
+  .featured-project-grid > .post-card:focus-visible { outline-offset: -3px; }
   .blog-article pre { padding: 0.75rem 0.5rem; }
   .blog-article figure:not([data-rehype-pretty-code-figure]) { margin-left: -0.5rem; margin-right: -0.5rem; }
   .blog-article figure:not([data-rehype-pretty-code-figure]) > img { display: block; width: 100%; }
