@@ -37,15 +37,15 @@ export const Thumbnail = AgentLoop;
     <li><Link to="#agent-loop">What is a harness?</Link></li>
     <li><Link to="#embedded-model">The embedded model</Link></li>
     <li><Link to="#tools">Weather forecast tool</Link></li>
-    <li><Link to="#compaction">When the conversation fills up</Link></li>
     <li><Link to="#steering">File-based steering</Link></li>
-    <li><Link to="#memory">Remembering a preference</Link></li>
-    <li><Link to="#session-recall">Picking up a saved conversation</Link></li>
+    <li><Link to="#memory">Save User Preferences with Memory</Link></li>
+    <li><Link to="#compaction">Context Compaction</Link></li>
+    <li><Link to="#session-recall">Recall a saved conversation</Link></li>
   </ol>
 </nav>
 
-Agentic coding has changed how we build software. A year or two ago, vibe coding filt experimental and almost taboo.
-Now it feels pretty mainstream, and many new people are joining the party with ideas they can finally build, even if
+Agentic coding has changed how we build software. A year or two ago, vibe coding felt experimental and taboo.
+Now it is mainstream, and many new people are joining the party with ideas they can finally build, even if
 they've never had to design software before. This made me think of my own workflow, and I realized I wanted
 to know what happens behind the scenes when I "talk" with a tool like Claude Code, so I built my own harness.
 
@@ -55,7 +55,7 @@ more explicitly about pointers, ownership, and how long objects need to stay ali
 much parts of C++ had changed since I last used it. std::filesystem was one example. Working with paths felt more
 straightforward than I expected.
 
-I have a few agent projects in mind, and I wanted to see how far I could get with a local model and
+I have a bunch of agent projects in mind, and I wanted to see how far I could get with a local model and
 a simple harness. If I eventually use one with private information, I'd feel better keeping it on my machine.
 When the work fits on hardware I already own, I'd also rather run inference there and avoid sending that
 workload to a data center.
@@ -251,60 +251,111 @@ libcurl to retrieve the weather in the requested unit.
 
 ### Tradeoff when working with multiple tools
 
-I chose to keep the Weather Agent simple and use one tool that fetches the forecast in the requested
-unit. A separate conversion tool would need the forecast temperatures as input. The harness could
-pass those values directly to the conversion tool, or the model could read the result and request
+A tradeoff in designing local agents is how much to split up the work. With a separate conversion
+tool, the model would first request the forecast, then use the returned temperatures to request
 the conversion in the next iteration.
 
-A tradeoff of designing local agents is how much you want to split up the work. My weather forecast
-tool might be more monolithic than smaller functions, but it keeps the agent loop fast and simple.
+I gave `weather_forecast` a `fahrenheit` argument so it can fetch the forecast in the requested
+unit. That saves one tool call and one model pass in this example.
 
 <ToolCallTradeoffs />
 
-<h2 id="compaction">When the conversation fills up</h2>
-
-After a few forecasts, the prompt includes several cities, tool results, and replies. Every
-follow-up spends some of the model's finite context window on that history. The Weather Agent
-sets a soft threshold at 75% of the context window. When the rendered input reaches it, the harness
-can summarize older turns and preserve the most recent turn. The application keeps the full
-transcript.
-
-To see the difference in a short demo, ask about several cities, run `/context`, then
-`/compact` and `/context` again. The two readings show what changed in the input budget.
-
-{/* Screenshot: capture the before and after context readings from the same conversation. */}
-
 <h2 id="steering">File-based steering</h2>
 
-One choice I moved into `examples/weather_agent/weather-steering.md` was what to do when
-someone leaves the unit out. The file tells the model to use a remembered preference if one
-exists. Otherwise the forecast tool defaults to Celsius. An explicit request for Fahrenheit
-takes precedence. The same file asks for the location and timezone in the reply, so the reader
-can check which Columbus the tool found.
+I put the forecast instructions in `examples/weather_agent/weather-steering.md`. The harness
+includes the file in the model prompt, so I can give the agent guidance on what to include in a
+forecast and how to choose a temperature unit. Here's an excerpt.
 
-Try “What's the weather in Columbus today?” with no saved temperature preference. This gives
-us a baseline for the same question in the next conversation.
+```markdown
+# Forecasts
 
-{/* Screenshot: unitless Columbus question and Celsius reply. */}
+- Keep forecasts brief. Include the location, time zone, high and low, and distinguish current conditions from the forecast.
+- Use the requested unit, then the user's saved preference, then Celsius. Set `fahrenheit: true` in `weather_forecast` for Fahrenheit.
+```
 
-<h2 id="memory">Remembering a preference</h2>
+With no saved preference, I ask “What's the weather in Columbus, OH today?” and get a forecast in
+Celsius. I'll use that same question after enabling memory.
 
-Tell the agent “Remember that I prefer forecasts in Fahrenheit.” It can write that preference
-to its local Markdown store under `~/.weather-agent/memory/`. Start a fresh conversation with
-`/new` and repeat “What's the weather in Columbus today?”. Inspect the arguments with
-`/activity`. A Fahrenheit request in this new conversation is the behavior we're looking for.
+{/* Screenshot: unitless Columbus, OH, question and Celsius reply. */}
 
-{/* Screenshot: capture /new, the unitless question, and the resulting forecast tool arguments. */}
+<h2 id="memory">Save User Preferences with Memory</h2>
 
-<h2 id="session-recall">Picking up a saved conversation</h2>
+The example already creates a `MemoryManager` for its local Markdown store. To enable it, I
+uncomment `.memory = weather_memory` in `Agent::create` and rebuild the example.
 
-Sometimes I want the earlier exchange itself. The Weather Agent saves sessions under
-`~/.weather-agent/sessions/`. Quit and relaunch it, list the saved conversations with
-`/sessions`, then enter `/resume ID` using the ID of the earlier multi-city conversation. Ask “Which
-cities did we compare?” That follow-up depends on the restored exchange. The temperature preference
-in the previous example was available even when we started a new one.
+```cpp
+auto weather_memory = agents_sdk::MemoryManager::create({
+    .stores = {recent_forecasts_store},
+});
 
-{/* Screenshot: capture the session listing, resume command, and follow-up from the restored conversation. */}
+auto weather_agent = agents_sdk::Agent::create({
+    // Other agent options omitted.
+    .tools = {forecast_tool},
+    .memory = weather_memory,
+});
+```
+
+Run `/tools` again. Alongside `weather_forecast`, the agent now has tools to read, write, rename,
+and delete Markdown files in its memory store.
+
+{/* Screenshot: /tools with memory enabled, showing weather_forecast and the four memory tools. */}
+
+In session A, I say “Remember that I prefer forecasts in Fahrenheit.” The agent can use
+`write_memory_file` to save the preference in `~/.weather-agent/memory/preferences.md`.
+
+{/* Screenshot: Session A saving the Fahrenheit preference, with /activity showing write_memory_file. */}
+
+Then I start session B with `/new` and repeat “What's the weather in Columbus, OH today?” The
+agent can read the saved preference and request the forecast in Fahrenheit. The `/activity`
+output lets me check that `weather_forecast` received `fahrenheit: true` even though I left the
+unit out of the question.
+
+{/* Screenshot: Session B after /new, showing the same question, the Fahrenheit reply, and /activity with fahrenheit: true. */}
+
+<h2 id="compaction">Context Compaction</h2>
+
+The steering instructions and tool definitions take up part of the prompt. As I ask for more
+forecasts, messages and tool results add to it. After a few turns in session B, I run `/context`
+to see the rendered prompt size and the compaction threshold. Then I run `/compact` and check
+`/context` again to see how many prompt tokens the summary saved.
+
+{/* Screenshot: /context before compaction, /compact with the token counts, and /context after compaction. */}
+
+I configure auto-compaction in the options passed to `Agent::create`.
+
+```cpp
+auto weather_agent = agents_sdk::Agent::create({
+    // ...
+    .compaction = {
+        .max_context_percent = 75.0F,
+        .preserve_recent_turns = 1,
+    },
+    // ...
+});
+```
+
+The Weather Agent sets the threshold to 75% of the model's context window. Before a model pass,
+the SDK checks the rendered prompt against the effective threshold,
+which also leaves room for the response. When the prompt reaches that threshold, the SDK can
+summarize older turns and keep the most recent turn in context. The full transcript stays in the
+saved session.
+
+{/* Screenshot: automatic compaction during a longer session after the prompt reaches the threshold. */}
+
+<h2 id="session-recall">Recall a saved conversation</h2>
+
+Sometimes I want to pick up the earlier conversation itself. The Weather Agent saves conversations
+under `~/.weather-agent/sessions/`. After relaunching it, I run `/sessions` to list saved sessions
+and `/resume ID` to reopen the one where I asked about several cities. Then I ask “Which cities did
+we compare?” The reply draws on that conversation, while the Fahrenheit preference was available
+even in a fresh session.
+
+{/* Screenshot: /sessions, /resume ID, and the follow-up about cities from the restored conversation. */}
+
+I can also choose which conversations to keep. To remove a saved session, I run `/delete ID` and
+then `/sessions` to check the updated list.
+
+{/* Screenshot: /delete ID for a disposable demo session, followed by the updated /sessions list. */}
 
 Before I give an agent access to a client's mix notes, I want to be able to explain its
 behavior this clearly.

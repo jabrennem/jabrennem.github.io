@@ -50,26 +50,15 @@ export function ToolCallTradeoffs() {
     <figure className="tool-call-tradeoffs">
       <div className="harness-diagrams" role="region" aria-label="Tool-call comparison panels" tabIndex={0}>
         <ToolFlow
-          title="Sequential calls in one iteration"
-          counts="2 tool calls · 2 model passes"
-          description="The model requests both tools in one pass. The harness runs one after the other, then returns both results to the model."
-          arrows={['M200 38V71', 'M200 107V141', 'M200 177V210']}
-        >
-          <FlowNode x={62} y={4} width={276} height={34} className="tool-flow-model" label="Model requests both tools" />
-          <FlowNode x={110} y={73} width={180} height={34} label="Tool A" />
-          <FlowNode x={110} y={143} width={180} height={34} label="Tool B" />
-        </ToolFlow>
-
-        <ToolFlow
           title="One call per iteration"
           counts="2 tool calls · 3 model passes"
-          description="The model requests Tool A, sees its result, and decides how to call Tool B in a separate pass. A third model pass produces the answer."
+          description="The model requests a forecast, reads the Celsius temperatures, and calls the conversion tool in a separate pass. A third model pass produces the answer."
           arrows={['M200 38V54', 'M200 90V106', 'M200 142V158', 'M200 194V210']}
         >
-          <FlowNode x={62} y={4} width={276} height={34} className="tool-flow-model" label="Model requests Tool A" />
-          <FlowNode x={110} y={56} width={180} height={34} label="Tool A" />
-          <FlowNode x={62} y={108} width={276} height={34} className="tool-flow-model" label="Model uses A’s result to request B" />
-          <FlowNode x={110} y={160} width={180} height={34} label="Tool B" />
+          <FlowNode x={62} y={4} width={276} height={34} className="tool-flow-model" label="Model requests forecast" />
+          <FlowNode x={110} y={56} width={180} height={34} label="Fetch forecast in °C" />
+          <FlowNode x={62} y={108} width={276} height={34} className="tool-flow-model" label="Model requests conversion" />
+          <FlowNode x={110} y={160} width={180} height={34} label="Convert to °F" />
         </ToolFlow>
 
         <ToolFlow
