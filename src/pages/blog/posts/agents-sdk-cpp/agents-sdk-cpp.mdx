@@ -262,60 +262,93 @@ unit. That saves one tool call and one model pass in this example.
 
 <h2 id="steering">File-based steering</h2>
 
-I put the forecast instructions in `examples/weather_agent/weather-steering.md`. The harness
-includes the file in the model prompt, so I can give the agent guidance on what to include in a
-forecast and how to choose a temperature unit. Here's an excerpt.
+The Weather Agent's system prompt gives it a standing role. I put the instructions for a morning
+weather briefing in `examples/weather_agent/morning-weather-briefing-steering.md`. The SDK reads the
+file at startup and appends it to the system prompt. I can change the briefing by editing the
+Markdown and relaunching the agent without rebuilding it.
 
-```markdown
-# Forecasts
+For today's forecast, the first sentence gives the location and current temperature. The second
+gives today's forecast high and low. The file also tells the agent to clarify ambiguous locations
+and to use the requested temperature unit, then a saved preference, then Celsius.
 
-- Keep forecasts brief. Include the location, time zone, high and low, and distinguish current conditions from the forecast.
-- Use the requested unit, then the user's saved preference, then Celsius. Set `fahrenheit: true` in `weather_forecast` for Fahrenheit.
-```
-
-With no saved preference, I ask “What's the weather in Columbus, OH today?” and get a forecast in
-Celsius. I'll use that same question after enabling memory.
-
-{/* Screenshot: unitless Columbus, OH, question and Celsius reply. */}
+<figure className="terminal-screenshot">
+  <img
+    src="/assets/media/agents-sdk-cpp/morning-weather-briefing.png"
+    alt="The Weather Agent asks for a city, then gives a two-sentence Myrtle Beach briefing with the current temperature and today's high and low in Celsius."
+    width={823}
+    height={336}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+</figure>
 
 <h2 id="memory">Save User Preferences with Memory</h2>
 
-The example already creates a `MemoryManager` for its local Markdown store. To enable it, I
-uncomment `.memory = weather_memory` in `Agent::create` and rebuild the example.
+**The SDK provides the memory primitives. The application decides what memory means.** The SDK
+lets an agent read and write durable memory through configured stores. The application decides
+which stores the agent can access and what it should save there.
+
+The Weather Agent uses a local Markdown store called `user_memory`. Its description tells the
+agent to save facts such as a home city or a standing temperature preference in `preferences.md`.
+The example uses `MemoryWriteMode::DedicatedPass`, so the SDK runs a separate model pass to
+identify what to save and writes it to the store.
 
 ```cpp
 auto weather_memory = agents_sdk::MemoryManager::create({
-    .stores = {recent_forecasts_store},
+    .stores = {user_memory},
 });
 
 auto weather_agent = agents_sdk::Agent::create({
     // Other agent options omitted.
     .tools = {forecast_tool},
     .memory = weather_memory,
+    .memory_write_mode = agents_sdk::MemoryWriteMode::DedicatedPass,
 });
 ```
 
-Run `/tools` again. Alongside `weather_forecast`, the agent now has tools to read, write, rename,
-and delete Markdown files in its memory store.
+In the first conversation, I tell the agent where I live and that I prefer Fahrenheit. The
+terminal confirms each save, and `/activity` shows the most recent one.
 
-{/* Screenshot: /tools with memory enabled, showing weather_forecast and the four memory tools. */}
+<figure className="terminal-screenshot" style={{ maxWidth: 511 }}>
+  <img
+    src="/assets/media/agents-sdk-cpp/terminal-harness-memory-write.png"
+    alt="The agent saves Myrtle Beach, SC as the home city and Fahrenheit as the temperature unit. The /activity command shows the Fahrenheit save."
+    width={511}
+    height={378}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+</figure>
 
-In session A, I say “Remember that I prefer forecasts in Fahrenheit.” The agent can use
-`write_memory_file` to save the preference in `~/.weather-agent/memory/preferences.md`.
+In a fresh conversation, I ask “What's the weather forecast in my home city?” The SDK loads the
+saved facts into the new conversation's context. The agent uses them to call `weather_forecast`
+and gives me the Myrtle Beach forecast in Fahrenheit.
 
-{/* Screenshot: Session A saving the Fahrenheit preference, with /activity showing write_memory_file. */}
+<figure className="terminal-screenshot" style={{ maxWidth: 709 }}>
+  <img
+    src="/assets/media/agents-sdk-cpp/terminal-harness-memory-recall.png"
+    alt="In a fresh conversation, the agent completes a weather forecast tool call and responds with temperatures in Fahrenheit for the saved home city of Myrtle Beach."
+    width={709}
+    height={236}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+</figure>
 
-Then I start session B with `/new` and repeat “What's the weather in Columbus, OH today?” The
-agent can read the saved preference and request the forecast in Fahrenheit. The `/activity`
-output lets me check that `weather_forecast` received `fahrenheit: true` even though I left the
-unit out of the question.
+The SDK also supports `MemoryWriteMode::ToolDriven`. In that mode, `/tools` lists four tools
+for reading, writing, renaming, and deleting Markdown files alongside `weather_forecast`.
 
-{/* Screenshot: Session B after /new, showing the same question, the Fahrenheit reply, and /activity with fahrenheit: true. */}
+<figure className="terminal-screenshot">
+  <img
+    src="/assets/media/agents-sdk-cpp/terminal-harness-memory-tools.png"
+    alt="In tool-driven mode, /tools lists weather_forecast and four memory tools: read_memory_file, write_memory_file, rename_memory_file, and delete_memory_file."
+    width={1036}
+    height={144}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+</figure>
 
 <h2 id="compaction">Context Compaction</h2>
 
 The steering instructions and tool definitions take up part of the prompt. As I ask for more
-forecasts, messages and tool results add to it. After a few turns in session B, I run `/context`
+forecasts, messages and tool results add to it. After a few more turns, I run `/context`
 to see the rendered prompt size and the compaction threshold. Then I run `/compact` and check
 `/context` again to see how many prompt tokens the summary saved.
 
@@ -347,8 +380,8 @@ saved session.
 Sometimes I want to pick up the earlier conversation itself. The Weather Agent saves conversations
 under `~/.weather-agent/sessions/`. After relaunching it, I run `/sessions` to list saved sessions
 and `/resume ID` to reopen the one where I asked about several cities. Then I ask “Which cities did
-we compare?” The reply draws on that conversation, while the Fahrenheit preference was available
-even in a fresh session.
+we compare?” The reply draws on the restored conversation. Durable memory carries selected
+information, such as the Fahrenheit preference, into a fresh conversation.
 
 {/* Screenshot: /sessions, /resume ID, and the follow-up about cities from the restored conversation. */}
 
