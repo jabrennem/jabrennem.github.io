@@ -354,6 +354,16 @@ to see the rendered prompt size and the compaction threshold. Then I run `/compa
 
 {/* Screenshot: /context before compaction, /compact with the token counts, and /context after compaction. */}
 
+<figure className="terminal-screenshot">
+  <img
+    src="/assets/media/agents-sdk-cpp/terminal-harness-context.png"
+    alt="/context before compaction, /compact with the token counts, and /context after compaction."
+    width={1036}
+    height={144}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+</figure>
+
 I configure auto-compaction in the options passed to `Agent::create`.
 
 ```cpp
@@ -373,7 +383,15 @@ which also leaves room for the response. When the prompt reaches that threshold,
 summarize older turns and keep the most recent turn in context. The full transcript stays in the
 saved session.
 
-{/* Screenshot: automatic compaction during a longer session after the prompt reaches the threshold. */}
+<figure className="terminal-screenshot">
+  <img
+    src="/assets/media/agents-sdk-cpp/terminal-harness-compact.png"
+    alt="/compact which summarizes older turns."
+    width={1036}
+    height={144}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+</figure>
 
 <h2 id="session-recall">Recall a saved conversation</h2>
 
@@ -385,6 +403,16 @@ information, such as the Fahrenheit preference, into a fresh conversation.
 
 {/* Screenshot: /sessions, /resume ID, and the follow-up about cities from the restored conversation. */}
 
+<figure className="terminal-screenshot">
+  <img
+    src="/assets/media/agents-sdk-cpp/terminal-harness-session-history.png"
+    alt="/sessions, /resume ID, and the follow-up about cities from the restored conversation."
+    width={1036}
+    height={144}
+    style={{ display: 'block', width: '100%', height: 'auto' }}
+  />
+</figure>
+
 I can also choose which conversations to keep. To remove a saved session, I run `/delete ID` and
 then `/sessions` to check the updated list.
 
@@ -392,3 +420,24 @@ then `/sessions` to check the updated list.
 
 Before I give an agent access to a client's mix notes, I want to be able to explain its
 behavior this clearly.
+
+<h2 id="session-recall">Conclusion</h2>
+
+Thanks for making it this far! I hope you found the walkthrough helpful. I certainly enjoyed making it. 
+I learned a lot about how agents work behind the scenes, and the tradeoffs involved when running them 
+locally. In the cloud it is easy to scale and easy to ignore what the model is actually doing especially 
+in a serverless environment or using a managed harness. 
+
+On my own machine I felt every tradeoff: 
+
+- free token costs and iteration 😁
+- what a 3B model gets wrong and being explicit in its instructions
+- tool design
+- memory design
+- context limits
+
+That was the point of building it. I wanted to understand the loop well enough to explain it before I 
+give an agent access to anything that matters. Now I can.
+
+Next up is applying the same harness to audio work and other projects, starting with RAG over my own 
+session notes and plugin manuals, and an eval harness so I am not guessing whether it got better.
