@@ -1,6 +1,6 @@
 import { useId } from 'react';
 
-function FlowDiagram({ title, description, height, arrows, children }) {
+export function FlowDiagram({ title, description, height, arrows, children }) {
   const arrowId = useId();
 
   return (
@@ -98,9 +98,10 @@ export default function HarnessDiagrams() {
         arrows={['M80 95H113', 'M279 95H304', 'M348 75V27H45V73', 'M313 115V168', 'M275 191H197V138']}
       >
         <FlowNode x={10} y={75} width={70} label="User" />
-        <FlowNode x={115} y={54} width={164} height={82} label="Context">
-          <text x="197" y="101" textAnchor="middle" className="harness-diagram-label">steering, conversation,</text>
-          <text x="197" y="119" textAnchor="middle" className="harness-diagram-label">tools, tool results</text>
+        <FlowNode x={115} y={54} width={164} height={82} label="">
+          <text x="197" y="84" textAnchor="middle" fill="var(--text)">Context</text>
+          <text x="197" y="105" textAnchor="middle" className="harness-diagram-label">steering, conversation,</text>
+          <text x="197" y="123" textAnchor="middle" className="harness-diagram-label">tools, tool results</text>
         </FlowNode>
         <FlowNode x={306} y={75} width={84} label="LLM" />
         <FlowNode x={275} y={170} width={115} label="Run tool" />

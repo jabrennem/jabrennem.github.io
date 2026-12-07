@@ -207,6 +207,7 @@ h2 { font-size: 1.15rem; letter-spacing: -0.025em; line-height: 1.25; margin-bot
 .post-card:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
 .post-card h2 { font-size: clamp(1.4rem, 2.5vw, 2rem); }
 .post-published { color: var(--subtle); font-size: 0.88rem; margin: -0.45rem 0 0.9rem; }
+.post-reading-time { color: var(--subtle); font-size: 0.88rem; margin: -0.45rem 0 0.9rem; }
 .post-card--compact { max-width: 320px; padding: 1.25rem 1.4rem; }
 .post-card--compact .status { margin-bottom: 0.55rem; }
 .post-card--compact h2 { font-size: clamp(1.15rem, 1.8vw, 1.4rem); margin-bottom: 0.55rem; }
@@ -295,6 +296,7 @@ h2 { font-size: 1.15rem; letter-spacing: -0.025em; line-height: 1.25; margin-bot
 .blog-article--agents-sdk-cpp .page-intro > h1 { max-width: 780px; }
 .blog-article--agents-sdk-cpp .page-intro > p:last-child { margin-bottom: 0; max-width: none; }
 .blog-article--agents-sdk-cpp .agents-sdk-cpp-repo-link { margin: 0 0 1rem; }
+.blog-article--agents-sdk-cpp .blog-content { font-size: 1.2rem; line-height: 1.8; }
 .blog-article--agents-sdk-cpp .blog-content > .terminal-screenshot { margin: 0 0 1rem; }
 .blog-article--agents-sdk-cpp .terminal-screenshot > img { border-radius: 6px; }
 .blog-article--agents-sdk-cpp .terminal-screenshot > figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 0.35rem; }

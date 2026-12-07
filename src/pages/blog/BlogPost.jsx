@@ -30,6 +30,7 @@ export default function BlogPost() {
           {post.status && <p className="eyebrow">{post.status}</p>}
           <h1>{post.title}</h1>
           {post.date && <p className="post-published">Published <time dateTime={post.date}>{new Date(`${post.date}T00:00:00`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</time></p>}
+          {post.readingTime && <p className="post-reading-time">Estimated reading time: {post.readingTime} minutes</p>}
           {post.description && <p>{post.description}</p>}
         </div>
         <div className="blog-content">
