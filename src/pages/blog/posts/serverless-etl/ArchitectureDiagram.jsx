@@ -1,10 +1,19 @@
+const thumbnailStages = [
+  { x: 1, y: 1, label: 'S3' },
+  { x: 99, y: 1, label: 'SQS' },
+  { x: 197, y: 1, label: 'Poller', detail: 'Lambda' },
+  { x: 197, y: 79, label: 'Step', detail: 'Functions', highlighted: true },
+  { x: 99, y: 79, label: 'EMR', detail: 'Serverless' },
+  { x: 1, y: 79, label: 'S3', detail: 'Iceberg', highlighted: true },
+];
+
 export default function ArchitectureDiagram({ thumbnail = false }) {
   if (thumbnail) {
     return (
       <figure className="architecture-diagram architecture-diagram--thumbnail" aria-label="Pipeline architecture diagram (thumbnail)">
         <svg
           xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 820 120"
+          viewBox="0 0 270 132"
           role="img"
           aria-labelledby="arch-diagram-thumb-title"
           style={{ width: '100%', height: 'auto' }}
@@ -18,37 +27,22 @@ export default function ArchitectureDiagram({ thumbnail = false }) {
             </marker>
           </defs>
 
-          {/* Edges */}
-          <g stroke="#86d2c2" strokeWidth="1.2" fill="none" markerEnd="url(#arrow-thumb)">
-            <path d="M84,60 L114,60" />
-            <path d="M198,60 L228,60" />
-            <path d="M336,60 L366,60" />
-            <path d="M492,60 L522,60" />
-            <path d="M624,60 L654,60" />
+          <g stroke="var(--accent)" strokeWidth="1.5" fill="none" markerEnd="url(#arrow-thumb)">
+            <path d="M73 27H96" />
+            <path d="M171 27H194" />
+            <path d="M233 53V76" />
+            <path d="M197 105H174" />
+            <path d="M99 105H76" />
           </g>
 
-          {/* Nodes */}
-          <g>
-            <rect x="6" y="38" width="78" height="44" rx="4" fill="#1c2531" stroke="#2c3949" strokeWidth="1" />
-            <text x="45" y="64" textAnchor="middle" fill="#eff3f8" fontSize="11" fontFamily="Inter, system-ui, sans-serif">S3</text>
-
-            <rect x="118" y="38" width="80" height="44" rx="4" fill="#1c2531" stroke="#2c3949" strokeWidth="1" />
-            <text x="158" y="64" textAnchor="middle" fill="#eff3f8" fontSize="11" fontFamily="Inter, system-ui, sans-serif">SQS</text>
-
-            <rect x="232" y="38" width="104" height="44" rx="4" fill="#1c2531" stroke="#2c3949" strokeWidth="1" />
-            <text x="284" y="57" textAnchor="middle" fill="#eff3f8" fontSize="11" fontFamily="Inter, system-ui, sans-serif">Poller</text>
-            <text x="284" y="72" textAnchor="middle" fill="#aab7c7" fontSize="9" fontFamily="Inter, system-ui, sans-serif">Lambda</text>
-
-            <rect x="370" y="38" width="122" height="44" rx="4" fill="#1c2531" stroke="#86d2c2" strokeWidth="1.2" />
-            <text x="431" y="64" textAnchor="middle" fill="#eff3f8" fontSize="11" fontFamily="Inter, system-ui, sans-serif">Step Functions</text>
-
-            <rect x="526" y="38" width="98" height="44" rx="4" fill="#1c2531" stroke="#2c3949" strokeWidth="1" />
-            <text x="575" y="57" textAnchor="middle" fill="#eff3f8" fontSize="11" fontFamily="Inter, system-ui, sans-serif">EMR</text>
-            <text x="575" y="72" textAnchor="middle" fill="#aab7c7" fontSize="9" fontFamily="Inter, system-ui, sans-serif">Serverless</text>
-
-            <rect x="658" y="38" width="86" height="44" rx="4" fill="#1c2531" stroke="#86d2c2" strokeWidth="1.2" />
-            <text x="701" y="57" textAnchor="middle" fill="#eff3f8" fontSize="11" fontFamily="Inter, system-ui, sans-serif">S3</text>
-            <text x="701" y="72" textAnchor="middle" fill="#aab7c7" fontSize="9" fontFamily="Inter, system-ui, sans-serif">Iceberg</text>
+          <g textAnchor="middle">
+            {thumbnailStages.map(({ x, y, label, detail, highlighted }) => (
+              <g key={`${x}-${y}`} transform={`translate(${x} ${y})`}>
+                <rect width="72" height="52" rx="5" fill="var(--surface-soft)" stroke={highlighted ? 'var(--accent)' : 'var(--border)'} />
+                <text x="36" y={detail ? 22 : 32} fill="var(--text)" fontSize="16">{label}</text>
+                {detail && <text x="36" y="39" fill="var(--muted)" fontSize="14">{detail}</text>}
+              </g>
+            ))}
           </g>
         </svg>
       </figure>

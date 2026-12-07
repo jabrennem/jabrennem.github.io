@@ -1,4 +1,3 @@
-import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import experience from '../data/experience';
 import posts from './blog/posts';
@@ -6,54 +5,47 @@ import GitHubIcon from '../components/GitHubIcon';
 import PostCard from '../components/PostCard';
 import RoleTools from '../components/RoleTools';
 
-const heroSlides = [
+const creativePhotos = [
   {
     src: '/assets/media/tensor-crowd-shot.jpg',
     alt: 'A crowd watching Tensor perform live',
     caption: 'My project "Tensor"',
+    credit: 'Photo by Mitchel Multimedia',
+    width: 1440,
+    height: 961,
   },
   {
     src: '/assets/media/josh-live-blue.jpg',
     alt: 'Joshua playing guitar onstage under blue stage light',
     caption: 'On stage promo with my Strandberg Boden',
+    credit: 'Photo by Mitchel Multimedia',
+    width: 1568,
+    height: 1045,
   },
   {
     src: '/assets/media/tensor-bts-guitar.jpg',
     alt: 'Behind-the-scenes photo from a Tensor music video shoot',
-    caption: 'Music video still shot from the Tensor song "Mathador"',
+    caption: 'Still shot from the music video for "Mathador" by Tensor',
+    credit: 'Music video by Mike Bernot',
+    videoLink: {
+      href: 'https://www.youtube.com/watch?v=oOw_Wu4GGGE',
+      label: 'Watch “Mathador” on YouTube',
+    },
+    width: 1329,
+    height: 698,
   },
   {
     src: '/assets/media/josh_nick_soundboard.jpg',
     alt: 'Joshua Brenneman and Nick laughing at a studio console',
-    caption: 'Making records in the studio with friends',
+    caption: 'Recording drums at Oranjudio Studios in Columbus, OH with Nick Magoteux',
+    credit: 'Photo by Trey Burchnell',
+    width: 1440,
+    height: 1800,
   },
 ];
 
 export default function About() {
   const featuredPosts = posts.filter((post) => post.featured);
-  const [activeSlide, setActiveSlide] = useState(0);
-  const touchStartX = useRef(null);
-
-  function showPreviousSlide() {
-    setActiveSlide((currentSlide) => (currentSlide - 1 + heroSlides.length) % heroSlides.length);
-  }
-
-  function showNextSlide() {
-    setActiveSlide((currentSlide) => (currentSlide + 1) % heroSlides.length);
-  }
-
-  function handleTouchStart(event) {
-    touchStartX.current = event.changedTouches[0].clientX;
-  }
-
-  function handleTouchEnd(event) {
-    if (touchStartX.current === null) return;
-    const distance = event.changedTouches[0].clientX - touchStartX.current;
-    touchStartX.current = null;
-    if (Math.abs(distance) < 40) return;
-    if (distance < 0) showNextSlide();
-    else showPreviousSlide();
-  }
   const employerGroups = Array.from(
     experience.reduce((groups, role) => {
       const employer = role.company.split(' · ')[0];
@@ -223,10 +215,10 @@ export default function About() {
             </div>
           </div>
         </div>
-        <div>
+        <div className="education-degree">
           <p className="eyebrow">Education</p>
-          <h2>B.A. Linguistics</h2>
-          <p>Minor in Computer Science</p>
+          <h2>Ohio University</h2>
+          <p>B.A. in Linguistics · Minor in Computer Science</p>
         </div>
         <div>
           <p className="eyebrow">Languages</p>
@@ -261,40 +253,22 @@ export default function About() {
         >
           Open in Spotify <span aria-hidden="true">↗</span>
         </a>
-        <figure className="creative-gallery">
-          <div className="creative-gallery-frame" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
-            <img src={heroSlides[activeSlide].src} alt={heroSlides[activeSlide].alt} loading="lazy" />
-            <button
-              className="hero-gallery-control hero-gallery-control--previous"
-              type="button"
-              aria-label="Previous creative work photo"
-              onClick={showPreviousSlide}
-            >
-              <span aria-hidden="true">←</span>
-            </button>
-            <button
-              className="hero-gallery-control hero-gallery-control--next"
-              type="button"
-              aria-label="Next creative work photo"
-              onClick={showNextSlide}
-            >
-              <span aria-hidden="true">→</span>
-            </button>
-            <figcaption>{heroSlides[activeSlide].caption}</figcaption>
-          </div>
-          <div className="hero-gallery-dots" aria-label="Choose creative work photo">
-            {heroSlides.map((slide, index) => (
-              <button
-                className={`hero-gallery-dot${index === activeSlide ? ' hero-gallery-dot--active' : ''}`}
-                type="button"
-                key={slide.src}
-                aria-label={`Show photo ${index + 1}: ${slide.caption}`}
-                aria-pressed={index === activeSlide}
-                onClick={() => setActiveSlide(index)}
-              />
-            ))}
-          </div>
-        </figure>
+        <div className="creative-gallery">
+          {creativePhotos.map(({ src, alt, caption, credit, videoLink, width, height }) => (
+            <figure key={src}>
+              <img src={src} alt={alt} width={width} height={height} loading="lazy" />
+              <figcaption>
+                {caption}
+                <span className="creative-gallery-credit">{credit}</span>
+                {videoLink && (
+                  <a className="text-link" href={videoLink.href} target="_blank" rel="noopener noreferrer">
+                    {videoLink.label} <span aria-hidden="true">↗</span>
+                  </a>
+                )}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
       </section>
 
       <section className="section contact-section" id="contact" aria-labelledby="contact-heading">

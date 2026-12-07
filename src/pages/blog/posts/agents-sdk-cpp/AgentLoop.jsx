@@ -15,11 +15,11 @@ export default function AgentLoop() {
         </g>
         {[[16, 10, 'Question'], [16, 88, 'Local model'], [236, 88, 'C++ tool'], [16, 182, 'Terminal reply']].map(([x, y, label]) => (
           <g key={label}>
-            <rect x={x} y={y} width="146" height={label === 'Local model' || label === 'C++ tool' ? 48 : 36} rx="6" fill="var(--surface)" stroke="var(--border)" />
-            <text x={x + 73} y={y + (y === 88 ? 29 : 23)} textAnchor="middle" fill="var(--text)" fontSize="15">{label}</text>
+            <rect x={x} y={y} width="146" height={y === 88 ? 48 : 36} rx="6" fill="var(--surface-soft)" stroke="var(--border)" />
+            <text x={x + 73} y={y + (y === 88 ? 30 : 24)} textAnchor="middle" fill="var(--text)" fontSize="18">{label}</text>
           </g>
         ))}
-        <g fill="var(--muted)" fontSize="12">
+        <g fill="var(--muted)" fontSize="15">
           <text x="174" y="92">request</text>
           <text x="183" y="152">result</text>
         </g>

@@ -29,9 +29,6 @@ export default function Blog() {
       <div className="page-intro">
         <p className="eyebrow">Writing</p>
         <h1>Personal projects and thoughts</h1>
-        <p>
-          Fullstack cloud systems in AWS, proof of concepts, music technology, etc. Pick a post below to dive in.
-        </p>
       </div>
 
       <section className="section" aria-labelledby="posts-heading">
