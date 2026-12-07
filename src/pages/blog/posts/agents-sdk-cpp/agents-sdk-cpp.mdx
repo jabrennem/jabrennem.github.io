@@ -67,6 +67,7 @@ export const Thumbnail = AgentLoop;
     </li>
     <li><Link to="#compaction">Context Compaction</Link></li>
     <li><Link to="#session-recall">Recall a saved conversation</Link></li>
+    <li><Link to="#conclusion">Conclusion</Link></li>
   </ol>
 </nav>
 
@@ -295,6 +296,10 @@ the instructions for a morning weather briefing in `examples/weather_agent/morni
 The SDK reads the file at startup and appends it to the system prompt. I can change the briefing by editing the
 Markdown and relaunching the agent without rebuilding it.
 
+The ***two-sentence rule*** in the file gives the briefing its shape.
+
+> For today's forecast, write two sentences using the values returned by `weather_forecast`. Give the location and current temperature first, then today's high and low. Include the temperature unit and end the briefing after the low.
+
 <figure className="terminal-screenshot">
   <img
     src="/assets/media/agents-sdk-cpp/morning-weather-briefing.png"
@@ -314,11 +319,10 @@ system prompt.
 
 <h2 id="memory">Save User Preferences with Memory</h2>
 
-***Memory*** lets the Weather Agent remember preferences across conversations like my home city and
-preferred temperature unit. I enable it by giving the agent a `MemoryManager` with a local Markdown store
-called `user_memory`. The store's description tells the model which details to keep in
-`preferences.md`. *“I prefer Fahrenheit”* is worth saving. *“Give me today's forecast in Fahrenheit”*
-applies to that forecast.
+With ***memory***, the Weather Agent remembers my home city and preferred temperature unit across
+conversations. I give it a `MemoryManager` with a local Markdown store called `user_memory`.
+The store's description tells the model what to keep in `preferences.md`. *“I prefer Fahrenheit”*
+is worth saving. *“Give me today's forecast in Fahrenheit”* applies to that forecast.
 
 <MemoryModeDiagram />
 
@@ -341,18 +345,15 @@ Here's what `/tools` shows with the ***default write mode*** enabled.
 
 <h3 id="local-memory-tradeoffs">Local memory tradeoffs</h3>
 
-With the **default** mode, a straightforward forecast skips the work of checking for new preferences
-if the model only calls `weather_forecast`. A turn that does save a preference can take ***several
-passes*** if the model reads the existing file, writes the update, and then confirms the save.
+In default mode, a forecast can skip the preference check. Saving a preference can take
+***several passes*** to read the file, write the update, and confirm the save.
 
-I configured the Weather Agent to use `MemoryWriteMode::SeparatePass` for the walkthrough below.
-It gives the same local model a focused prompt to look for a lasting preference in the latest
-message. The SDK checks that the proposed update quotes evidence from that message and saves the
-fact. A turn that only supplies a preference can end with the harness confirming the save.
-For a straightforward forecast in this mode, the model runs ***three times***: once to check for a preference,
-once to request the forecast, and once to write the answer. The check runs even when there's nothing to save.
+For this walkthrough, I use `MemoryWriteMode::SeparatePass`. The model checks the latest message
+for a lasting preference, and the SDK verifies the quoted evidence before saving it. If I only
+share a preference, the harness can confirm the save and end the turn. Even a plain forecast takes
+***three passes***: check for a preference, request the forecast, and write the answer.
 
-In the first conversation, I tell the agent where I live and that I prefer Fahrenheit. The
+In a fresh conversation with memory enabled, I tell the agent where I live and that I prefer Fahrenheit. The
 terminal ***confirms each save***, and `/activity` shows the most recent one.
 
 <figure className="terminal-screenshot" style={{ maxWidth: 511 }}>
@@ -365,9 +366,8 @@ terminal ***confirms each save***, and `/activity` shows the most recent one.
   />
 </figure>
 
-In a ***fresh conversation***, I ask “What's the weather forecast in my home city?” The SDK loads the
-saved facts into the new conversation's context. The agent uses them to call `weather_forecast`
-and gives me the Myrtle Beach forecast in Fahrenheit.
+In a ***new conversation***, I ask “What's the weather forecast in my home city?” The SDK loads my
+saved preferences, and the agent gives me the Myrtle Beach forecast in Fahrenheit.
 
 <figure className="terminal-screenshot" style={{ maxWidth: 709 }}>
   <img
@@ -381,10 +381,9 @@ and gives me the Myrtle Beach forecast in Fahrenheit.
 
 <h2 id="compaction">Context Compaction</h2>
 
-The steering instructions and tool definitions take up part of the prompt. As I ask for more
-forecasts, messages and tool results add to it. After a few more turns, I run `/context`
-to see the rendered prompt size and the ***compaction threshold***. Then I run `/compact` and check
-`/context` again to see how many prompt tokens the summary saved.
+The prompt starts with steering instructions and tool definitions. As I ask for more forecasts,
+messages and tool results pile up. I run `/context` to check the prompt size and ***compaction
+threshold***, then run `/compact` and check `/context` again to see how many tokens I saved.
 
 <figure className="terminal-screenshot">
   <img
@@ -409,10 +408,10 @@ auto weather_agent = agents_sdk::Agent::create({
 });
 ```
 
-The Weather Agent sets the threshold to ***75% of its configured context window***. Before each model
-pass, the SDK checks the rendered prompt and lowers the threshold if it needs more room for the
-response. When the prompt reaches that threshold, the SDK summarizes older turns and keeps the
-most recent turn in context. The full transcript stays in the saved session.
+The Weather Agent sets the threshold to ***75% of its configured context window***. Before each pass,
+the SDK checks the rendered prompt and lowers the threshold if it needs more room for the response.
+At the threshold, it summarizes older turns and keeps the most recent turn in context. The full
+transcript stays in the saved session.
 
 The model determines how much context it supports. On my laptop, I configure the Weather Agent
 to use a 4,096-token window. A smaller window uses less memory for the ***key-value (KV) cache*** and reaches
@@ -468,16 +467,16 @@ then `/sessions` to check the updated list.
 
 <h2 id="conclusion">Conclusion</h2>
 
-I hope you enjoyed following along! I certainly enjoyed preparing this guide and building the ***Weather Agent***. 😁
+I hope you enjoyed following along! I certainly enjoyed preparing this guide and building a **Weather Agent**. 😁
 
 This forecast taught me how much of an agent's behavior ***comes from the harness***. I had to decide what
 the tool should handle, when to check for a preference, and how much conversation history to keep in context.
 
 Working within my laptop's ***compute and memory budget*** made those choices tangible. Fetching the forecast in
 the requested unit saved a model pass. Checking for preferences added one, and a smaller context window meant
-compacting sooner. With serverless hosting like Amazon Bedrock AgentCore Runtime, it's easy to take compute
+compacting sooner. With serverless hosting like **Amazon Bedrock AgentCore Runtime**, it's easy to take compute
 capacity for granted because the hosting infrastructure scales on demand. [Amazon Web Services documentation](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-how-it-works.html)
 
 Now that I have a C++ SDK that can run a model directly, I want to use it for agentic audio projects. I also
-want to add support for local ***retrieval-augmented generation (RAG)*** and explore how to evaluate agent behavior
-as I change the model or the harness.
+want to add support for local ***retrieval-augmented generation (RAG)*** and ***skills***, and explore
+how to evaluate agent behavior as I change the model or the harness.
