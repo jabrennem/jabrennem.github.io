@@ -65,9 +65,9 @@ export default function About() {
           <p className="eyebrow">Data Architect · Software Engineer · AWS Cloud</p>
           <h1>Joshua Brenneman</h1>
           <p className="supporting-copy">
-            I've spent most of my career helping researchers solve complex problems in genomics, scientific computing,
-            and machine learning. Outside of work, I write and produce music because it gives me another way to express myself
-            and create something from scratch. I'm also using C++ to build audio tools, and I look forward to sharing more soon.
+            I've spent most of my career helping researchers solve hard problems in genomics, scientific computing, 
+            and machine learning. Outside of work I write and produce music, and I build audio tools in C++. Both are 
+            ways of making something from scratch and understanding how it works.
           </p>
           <div className="actions">
             <div className="action-buttons">
@@ -116,20 +116,20 @@ export default function About() {
       <section className="section narrative" aria-labelledby="about-heading">
         <p className="eyebrow" id="about-heading">About</p>
         <p>
-          I came to software through linguistics. Studying the analytical side of language led me to computational
-          linguistics, natural language processing, and eventually into computer science. That path gave me a foundation I still
-          draw on. I learned to break complex systems into tangible pieces, look for patterns, and derive meaning from what I find.
+          I came to software through linguistics. Studying how language is structured led me to computational linguistics, 
+          natural language processing, and eventually computer science. That path still shapes how I work. I break complex 
+          systems into pieces, look for patterns, and figure out what they mean.
         </p>
         <p>
-          Today I design AWS-native platforms for bioinformatics research, data lake house architecture, and agentic software. I 
-          enjoy working with people to make good architectural decisions and improve the systems they use in production. I really 
-          enjoy the interdisciplinary work and collaborating with people from different backgrounds and cultures. Working across 
-          a lot of different areas has also made me good at breaking down complex ideas for others.
+          These days I mostly work on a data lake house governance application on AWS, the ETL engine, front end, and back 
+          end microservices that bring EHR and genomics data in, with some agentic software and MCPs around it. What I like 
+          most is working with people from totally different backgrounds, researchers, engineers, and translating between 
+          them. It has made me pretty good at explaining complicated things in plain language.
         </p>
         <p>
-          Music is another way I get to make things. I write, produce, mix, and master records, and I'm getting into
-          building audio tools and exploring other creative technologies. In the <Link to="/blog">blog</Link> tab, I plan
-          on sharing small AI Agent, Digital Signal Processing, NLP, and AWS Cloud projects I'm learning along the way.
+          Music and creative technologies are another way I get to make things. I write, produce, mix, and master records, 
+          and lately I've been building the audio tools too. On the <Link to="/blog">blog</Link>, I share small projects 
+          in AI agents, digital signal processing, NLP, and AWS as I learn them.
         </p>
       </section>
 
