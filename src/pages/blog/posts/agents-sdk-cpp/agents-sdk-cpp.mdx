@@ -4,7 +4,7 @@ visibility: public
 featured: true
 date: "2026-12-08"
 readingTime: 11
-title: Building an Agent Harness in C++ with an Embedded Large Language Model
+title: Building an agent harness in C++ with an embedded large language model
 shareImage: /assets/media/blog-share/agents-sdk-cpp.png
 description: "Do you know what happens after you type a request into an agent? I built my own harness to find out. I use a simple Weather Agent to show how the loop works, and the model runs on my own hardware with llama.cpp. Ask it for a forecast and the harness runs a tool that fetches it from Open-Meteo. ☀️"
 keywords: "C++ · llama.cpp · Agent Harness · Local AI · Tool Calling"
@@ -43,30 +43,30 @@ export const Thumbnail = AgentLoop;
     <li><Link to="#agent-loop">What is a harness?</Link></li>
     <li>
       <Link to="#embedded-model">The embedded model</Link>
-      <ol>
-        <li><Link to="#model-prompt">Model Prompt</Link></li>
-        <li><Link to="#enable-prompt-caching">Enable Prompt Caching</Link></li>
-      </ol>
+      <ul>
+        <li><Link to="#model-prompt">Model prompt</Link></li>
+        <li><Link to="#enable-prompt-caching">Enable prompt caching</Link></li>
+      </ul>
     </li>
     <li>
       <Link to="#tools">Weather forecast tool</Link>
-      <ol>
+      <ul>
         <li><Link to="#tradeoff-when-working-with-multiple-tools">Tradeoff when working with multiple tools</Link></li>
-      </ol>
+      </ul>
     </li>
     <li>
       <Link to="#steering">File-based steering</Link>
-      <ol>
+      <ul>
         <li><Link to="#steering-token-cost">The token cost of steering</Link></li>
-      </ol>
+      </ul>
     </li>
     <li>
-      <Link to="#memory">Save User Preferences with Memory</Link>
-      <ol>
+      <Link to="#memory">Save user preferences with memory</Link>
+      <ul>
         <li><Link to="#local-memory-tradeoffs">Local memory tradeoffs</Link></li>
-      </ol>
+      </ul>
     </li>
-    <li><Link to="#compaction">Context Compaction</Link></li>
+    <li><Link to="#compaction">Context compaction</Link></li>
     <li><Link to="#session-recall">Recall a saved conversation</Link></li>
     <li><Link to="#conclusion">Conclusion</Link></li>
   </ol>
@@ -142,7 +142,7 @@ model from <a href="https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF" target
 It has roughly ***3 billion parameters*** and is small enough to run on my laptop,
 but still capable of understanding the prompts and tool calls about weather.
 
-<h3 id="model-prompt">Model Prompt</h3>
+<h3 id="model-prompt">Model prompt</h3>
 
 At any point, a user can see the last ***raw prompt*** that was sent to the model in the last turn using
 the `/prompt` command.
@@ -167,7 +167,7 @@ The harness builds the model prompt by passing several pieces through the model'
 We'll look at the ***steering, memory, and tool definitions*** in the next sections.
 
 
-<h3 id="enable-prompt-caching">Enable Prompt Caching</h3>
+<h3 id="enable-prompt-caching">Enable prompt caching</h3>
 
 `LlamaCppModel::generate` processes a prompt and streams the output to the caller. With ***prompt
 caching*** enabled, it uses llama.cpp's key-value (KV) cache to reuse parts of the prompt that were
@@ -272,9 +272,11 @@ Handling the conversion in the forecast tool saves one tool call and one model p
 <h2 id="steering">File-based steering</h2>
 
 ***Steering*** lets me guide the Weather Agent's behavior by putting instructions for its morning
-briefing in `morning-weather-briefing-steering.md`.
+briefing in a Markdown file.
 
-> For today's forecast, write two sentences using the values returned by `weather_forecast`. Give the location and current temperature first, then today's high and low. Include the temperature unit and end the briefing after the low.
+```text title="morning-weather-briefing-steering.md"
+For today's forecast, write two sentences using the values returned by `weather_forecast`. Give the location and current temperature first, then today's high and low. Include the temperature unit and end the briefing after the low.
+```
 
 The SDK reads the file at startup and appends it to the system prompt. I can change the briefing
 by editing the Markdown and relaunching the agent without rebuilding it.
@@ -296,7 +298,7 @@ all the tokens before the first user message. That leaves less room for conversa
 and tool results. **Compaction** summarizes older turns and keeps the full steering text in the
 system prompt.
 
-<h2 id="memory">Save User Preferences with Memory</h2>
+<h2 id="memory">Save user preferences with memory</h2>
 
 With ***memory***, the Weather Agent remembers my home city and preferred temperature unit across
 conversations. I give it a local Markdown store called `user_memory`. The store's description tells
@@ -361,7 +363,7 @@ saved preferences, and the agent gives me the Myrtle Beach forecast in Fahrenhei
   />
 </figure>
 
-<h2 id="compaction">Context Compaction</h2>
+<h2 id="compaction">Context compaction</h2>
 
 The prompt starts with steering instructions and tool definitions. As I ask for more forecasts,
 messages and tool results pile up. I run `/context` to check the prompt size and ***compaction

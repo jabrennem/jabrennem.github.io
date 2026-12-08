@@ -10,7 +10,7 @@ export default function RecommendedPosts({ currentPost }) {
   return (
     <section className="recommended-posts" aria-labelledby="recommended-posts-heading">
       <h2 id="recommended-posts-heading">Recommended posts</h2>
-      <div className="featured-project-grid">
+      <div className="post-card-list">
         {recommendations.map((post) => (
           <PostCard post={post} compact key={post.slug} />
         ))}

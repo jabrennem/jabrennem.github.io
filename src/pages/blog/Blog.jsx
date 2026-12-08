@@ -54,9 +54,9 @@ export default function Blog() {
           </p>
         </div>
 
-        <div className="writing-series">
+        <div className="post-card-list">
           {visible.map((post) => (
-            <PostCard post={post} key={post.slug} />
+            <PostCard post={post} compact key={post.slug} />
           ))}
         </div>
 
