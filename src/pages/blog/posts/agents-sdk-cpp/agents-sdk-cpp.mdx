@@ -110,8 +110,7 @@ and decides when to hand control back to the user.
 
 <HarnessDiagrams />
 
-For example, `agents-sdk-cpp` includes a class called `TerminalHarness` that implements a harness in an interactive terminal prompt.
-You can enter `/activity` to see what the harness did during the last agent loop. In the screenshot below, the first model
+In `TerminalHarness`, I use `/activity` to see what happened in the last agent loop. In the screenshot below, the first model
 pass requests a forecast for Myrtle Beach. After the harness runs the tool, the second pass uses the returned forecast to write
 the answer. The early forecast examples use this ***two-pass loop***. We'll expand upon this later in the **memory** walkthrough.
 
@@ -169,21 +168,14 @@ The harness builds the model prompt by passing several pieces through the model'
   system prompt + steering + memory + conversation history + tool definitions/results)
 </div>
 
-  - agent instructions
-  - steering documentation if any
-  - conversation history
-  - memory if any
-  - tool definitions and call results if any
-
 We'll look at the ***steering, memory, and tool definitions*** in the next sections.
 
 
 <h3 id="enable-prompt-caching">Enable Prompt Caching</h3>
 
-The bulk of the model work is in the function `generate` in `src/models/llama_cpp_model.cpp`,
-which processes a prompt and streams output text to the caller. It's complex, and I'd prefer to
-go into more detail about in a future post. However, an important optimization in this function is
-the ***prompt caching*** between passes.
+`LlamaCppModel::generate` processes a prompt and streams output text to the caller. With ***prompt
+caching*** enabled, it reuses the key-value (KV) cache for the part of the prompt that matches the
+start of the previous one.
 
 For example, I enabled prompt caching in the Weather Agent so the ***shared prompt prefix*** can be
 reused across model passes. When the model asks for a forecast, the harness runs the tool and
@@ -262,9 +254,9 @@ iteration.
   />
 </figure>
 
-When I ask for a forecast in ***Fahrenheit***, the model can call `weather_forecast` with the
-city and `fahrenheit` set to `true`. The C++ handler validates those arguments and uses
-`libcurl` to retrieve the weather in the requested unit.
+When I ask for a forecast in ***Fahrenheit***, the model calls `weather_forecast` with the
+city and sets `fahrenheit` to `true`. The C++ handler validates those arguments and retrieves
+the weather in the requested unit.
 
 <figure className="terminal-screenshot" style={{ maxWidth: 784 }}>
   <img
@@ -292,7 +284,7 @@ requested unit. Compared with adding a separate conversion tool after the foreca
 <h2 id="steering">File-based steering</h2>
 
 The Weather Agent's ***system prompt*** gives it a persistent role. To extend its capabilities, I put
-the instructions for a morning weather briefing in `examples/weather_agent/morning-weather-briefing-steering.md`.
+the instructions for a morning weather briefing in `morning-weather-briefing-steering.md`.
 The SDK reads the file at startup and appends it to the system prompt. I can change the briefing by editing the
 Markdown and relaunching the agent without rebuilding it.
 
@@ -320,7 +312,7 @@ system prompt.
 <h2 id="memory">Save User Preferences with Memory</h2>
 
 With ***memory***, the Weather Agent remembers my home city and preferred temperature unit across
-conversations. I give it a `MemoryManager` with a local Markdown store called `user_memory`.
+conversations. I give it a local Markdown store called `user_memory`.
 The store's description tells the model what to keep in `preferences.md`. *“I prefer Fahrenheit”*
 is worth saving. *“Give me today's forecast in Fahrenheit”* applies to that forecast.
 
@@ -348,10 +340,17 @@ Here's what `/tools` shows with the ***default write mode*** enabled.
 In default mode, a forecast can skip the preference check. Saving a preference can take
 ***several passes*** to read the file, write the update, and confirm the save.
 
-For this walkthrough, I use `MemoryWriteMode::SeparatePass`. The model checks the latest message
-for a lasting preference, and the SDK verifies the quoted evidence before saving it. If I only
-share a preference, the harness can confirm the save and end the turn. Even a plain forecast takes
-***three passes***: check for a preference, request the forecast, and write the answer.
+For this walkthrough, I use ***`MemoryWriteMode::SeparatePass`***.
+
+<div className="model-prompt-equation" role="img" aria-label="Memory prompt equals the chat template applied to extraction instructions, memory store policy, saved memory, recent messages, and the latest user message">
+  <strong>Memory prompt</strong> = chat template(
+  extraction instructions + store policy + saved memory + recent messages + latest user message)
+</div>
+
+The SDK checks the model's quoted evidence before saving a preference. If I only share a preference,
+the harness can end the turn after confirming the save. A forecast takes ***three passes*** to check
+for a preference, request the forecast, and write the answer. A small local model can make that extra
+check quick. On the same laptop, I'd expect the delay to be more noticeable with a larger model.
 
 In a fresh conversation with memory enabled, I tell the agent where I live and that I prefer Fahrenheit. The
 terminal ***confirms each save***, and `/activity` shows the most recent one.
@@ -395,7 +394,7 @@ threshold***, then run `/compact` and check `/context` again to see how many tok
   />
 </figure>
 
-I configure ***auto-compaction*** in the options passed to `Agent::create`.
+Here's how I configure ***auto-compaction*** for the Weather Agent.
 
 ```cpp
 auto weather_agent = agents_sdk::Agent::create({
@@ -408,15 +407,18 @@ auto weather_agent = agents_sdk::Agent::create({
 });
 ```
 
-The Weather Agent sets the threshold to ***75% of its configured context window***. Before each pass,
-the SDK checks the rendered prompt and lowers the threshold if it needs more room for the response.
-At the threshold, it summarizes older turns and keeps the most recent turn in context. The full
-transcript stays in the saved session.
+The Weather Agent compacts at ***75% of its configured context window***, or sooner if it needs more
+room for the response.
 
-The model determines how much context it supports. On my laptop, I configure the Weather Agent
-to use a 4,096-token window. A smaller window uses less memory for the ***key-value (KV) cache*** and reaches
-the same percentage threshold sooner as the conversation grows. Compaction spends a model pass on a summary
-so later passes have a shorter prompt. That summary can leave out details from older turns.
+<div className="model-prompt-equation" role="img" aria-label="Compaction prompt equals the chat template applied to summarization instructions and older conversation turns">
+  <strong>Compaction prompt</strong> = chat template(summarization instructions + older turns)
+</div>
+
+The harness spends a model pass on the summary, then uses it alongside the ***most recent turn***
+to build a shorter prompt. The summary can miss details, and the full transcript stays in the saved session.
+
+On my laptop, I give the Weather Agent a ***4,096-token window***. That puts the 75% threshold at
+3,072 prompt tokens.
 
 <figure className="terminal-screenshot">
   <img
@@ -475,7 +477,9 @@ the tool should handle, when to check for a preference, and how much conversatio
 Working within my laptop's ***compute and memory budget*** made those choices tangible. Fetching the forecast in
 the requested unit saved a model pass. Checking for preferences added one, and a smaller context window meant
 compacting sooner. With serverless hosting like **Amazon Bedrock AgentCore Runtime**, it's easy to take compute
-capacity for granted because the hosting infrastructure scales on demand. [Amazon Web Services documentation](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-how-it-works.html)
+capacity for granted because the hosting infrastructure scales on demand.
+
+[Amazon Web Services documentation](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-how-it-works.html)
 
 Now that I have a C++ SDK that can run a model directly, I want to use it for agentic audio projects. I also
 want to add support for local ***retrieval-augmented generation (RAG)*** and ***skills***, and explore

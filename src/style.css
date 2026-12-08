@@ -289,7 +289,7 @@ h2 { font-size: 1.15rem; letter-spacing: -0.025em; line-height: 1.25; margin-bot
 .blog-article--agents-sdk-cpp .page-intro > p:last-child { margin-bottom: 0; max-width: none; }
 .blog-article--agents-sdk-cpp .agents-sdk-cpp-repo-link { margin: 0 0 1rem; }
 .agents-sdk-cpp-repo-link svg { margin-inline-end: 0.3em; vertical-align: -0.15em; }
-.blog-article--agents-sdk-cpp .blog-content { font-size: 1.2rem; line-height: 1.8; }
+.blog-article--agents-sdk-cpp .blog-content { font-size: 1.15rem; line-height: 1.8; }
 .blog-article--agents-sdk-cpp .blog-content > .terminal-screenshot { margin: 0 0 1rem; }
 .blog-article--agents-sdk-cpp .terminal-screenshot > img { border-radius: 6px; }
 .blog-article--agents-sdk-cpp .terminal-screenshot > figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 0.35rem; }
