@@ -55,10 +55,10 @@ export function ToolCallTradeoffs() {
           description="The model requests a forecast, reads the Celsius temperatures, and calls the conversion tool in a separate pass. A third model pass produces the answer."
           arrows={['M200 38V54', 'M200 90V106', 'M200 142V158', 'M200 194V210']}
         >
-          <FlowNode x={62} y={4} width={276} height={34} className="tool-flow-model" label="Model requests forecast" />
-          <FlowNode x={110} y={56} width={180} height={34} label="Fetch forecast in °C" />
-          <FlowNode x={62} y={108} width={276} height={34} className="tool-flow-model" label="Model requests conversion" />
-          <FlowNode x={110} y={160} width={180} height={34} label="Convert to °F" />
+          <FlowNode x={62} y={4} width={276} height={34} className="tool-flow-model" label="Model requests forecast in °C" />
+          <FlowNode x={110} y={56} width={180} height={34} label="weather_forecast()" />
+          <FlowNode x={62} y={108} width={276} height={34} className="tool-flow-model" label="Model requests conversion in °F" />
+          <FlowNode x={110} y={160} width={180} height={34} label="convert_to_fahrenheit()" />
         </ToolFlow>
 
         <ToolFlow
@@ -67,7 +67,7 @@ export function ToolCallTradeoffs() {
           description="The model calls weather_forecast with fahrenheit set to true. The tool fetches the forecast in the requested unit and the model answers."
           arrows={['M200 38V96', 'M200 152V210']}
         >
-          <FlowNode x={62} y={4} width={276} height={34} className="tool-flow-model" label="Model requests a forecast in °F" />
+          <FlowNode x={62} y={4} width={276} height={34} className="tool-flow-model" label="Model requests forecast in °F" />
           <FlowNode x={52} y={98} width={296} height={54} className="tool-flow-forecast" label="weather_forecast(fahrenheit: true)" />
         </ToolFlow>
       </div>

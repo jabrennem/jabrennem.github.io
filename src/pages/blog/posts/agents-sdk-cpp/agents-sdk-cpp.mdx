@@ -2,7 +2,7 @@
 slug: agents-sdk-cpp
 visibility: public
 featured: true
-date: "2026-12-07"
+date: "2026-12-08"
 readingTime: 11
 title: Building an Agent Harness in C++ with an Embedded Large Language Model
 description: "Do you know what happens after you type a request into an agent? I built my own harness to find out. I use a simple Weather Agent to show how the loop works, and the model runs on my own hardware with llama.cpp. Ask it for a forecast and the harness runs a tool that fetches it from Open-Meteo. ☀️"
@@ -158,7 +158,6 @@ the `/prompt` command.
     height={321}
     style={{ display: 'block', width: '100%', height: 'auto' }}
   />
-  <figcaption>The opening lines of the Weather Agent’s raw model prompt, shown by <code>/prompt</code>.</figcaption>
 </figure>
 
 The harness builds the model prompt by passing several pieces through the model's ***chat template***:
@@ -173,15 +172,13 @@ We'll look at the ***steering, memory, and tool definitions*** in the next secti
 
 <h3 id="enable-prompt-caching">Enable Prompt Caching</h3>
 
-`LlamaCppModel::generate` processes a prompt and streams output text to the caller. With ***prompt
-caching*** enabled, it reuses the key-value (KV) cache for the part of the prompt that matches the
-start of the previous one.
+`LlamaCppModel::generate` processes a prompt and streams the output to the caller. With ***prompt
+caching*** enabled, it uses llama.cpp's key-value (KV) cache to reuse parts of the prompt that were
+previously processed. This saves time and memory.
 
-For example, I enabled prompt caching in the Weather Agent so the ***shared prompt prefix*** can be
-reused across model passes. When the model asks for a forecast, the harness runs the tool and
-adds the tool call and its result to the conversation. On the next pass, the prompt still
-starts with the same instructions and conversation history, which can be reused. The same
-pattern applies when I ask a follow-up question.
+For example, the Weather Agent uses prompt caching, so it only processes the newer parts of the
+conversation each new turn like forecast results and new user messages. The system prompt,
+steering, and tool definitions are reused from the first pass.
 
 To enable it, set ***`prompt_cache_retention`*** when you create the model.
 
@@ -223,11 +220,10 @@ prompt prefix can count twice.
 
 <h2 id="tools">Weather forecast tool</h2>
 
-The difference between a basic chat model and a modern agent harness is the ability to
-***call tools***. The Weather Agent has a single tool in its arsenal - the `weather_forecast`
-tool. It takes a city name and returns a forecast for that location using Open-Meteo's
-free application programming interface (API). Optionally, the LLM can choose to translate the forecast into
-Fahrenheit based on the conversation.
+A modern agent harness includes the ability to ***call tools***. The Weather Agent has a single tool
+- the `weather_forecast` tool. It takes a city name and returns a forecast for that location using
+Open-Meteo's free application programming interface (API). Optionally, the tool translates
+the forecast result into Fahrenheit.
 
 From the terminal prompt, you can ***list available tools*** and see what they do with `/tools`.
 
@@ -255,8 +251,7 @@ iteration.
 </figure>
 
 When I ask for a forecast in ***Fahrenheit***, the model calls `weather_forecast` with the
-city and sets `fahrenheit` to `true`. The C++ handler validates those arguments and retrieves
-the weather in the requested unit.
+city and sets `fahrenheit` to `true`.
 
 <figure className="terminal-screenshot" style={{ maxWidth: 784 }}>
   <img
@@ -271,26 +266,23 @@ the weather in the requested unit.
 <h3 id="tradeoff-when-working-with-multiple-tools">Tradeoff when working with multiple tools</h3>
 
 A tradeoff in designing local agents is how much to split up the work. With a ***separate conversion
-tool***, the model would first request the forecast, then use the returned temperatures to request
+tool***, the model must first request the forecast, then use the returned temperatures to request
 the conversion in the next iteration.
 
-In the two-pass example above, the first pass requests the forecast and the second uses its result
-to answer. I gave `weather_forecast` a `fahrenheit` argument so it can fetch the forecast in the
-requested unit. Compared with adding a separate conversion tool after the forecast, this saves
-***one tool call and one model pass***.
+In the two-pass example above, the first pass requests the forecast and converts the result, and
+the second pass uses its result to answer. This saves ***one tool call and one model pass***.
 
 <ToolCallTradeoffs />
 
 <h2 id="steering">File-based steering</h2>
 
-The Weather Agent's ***system prompt*** gives it a persistent role. To extend its capabilities, I put
-the instructions for a morning weather briefing in `morning-weather-briefing-steering.md`.
-The SDK reads the file at startup and appends it to the system prompt. I can change the briefing by editing the
-Markdown and relaunching the agent without rebuilding it.
-
-The ***two-sentence rule*** in the file gives the briefing its shape.
+***Steering*** lets me guide the Weather Agent's behavior by putting instructions for its morning
+briefing in `morning-weather-briefing-steering.md`.
 
 > For today's forecast, write two sentences using the values returned by `weather_forecast`. Give the location and current temperature first, then today's high and low. Include the temperature unit and end the briefing after the low.
+
+The SDK reads the file at startup and appends it to the system prompt. I can change the briefing
+by editing the Markdown and relaunching the agent without rebuilding it.
 
 <figure className="terminal-screenshot">
   <img
@@ -304,24 +296,24 @@ The ***two-sentence rule*** in the file gives the briefing its shape.
 
 <h3 id="steering-token-cost">The token cost of steering</h3>
 
-On a small local model with a limited ***context window***, a large **steering file** can take up much of
-the token budget before the first user message. That leaves less room for conversation history
+On a small local model with a limited ***context window***, a large **steering file** can use up
+all the tokens before the first user message. That leaves less room for conversation history
 and tool results. **Compaction** summarizes older turns and keeps the full steering text in the
 system prompt.
 
 <h2 id="memory">Save User Preferences with Memory</h2>
 
 With ***memory***, the Weather Agent remembers my home city and preferred temperature unit across
-conversations. I give it a local Markdown store called `user_memory`.
-The store's description tells the model what to keep in `preferences.md`. *“I prefer Fahrenheit”*
-is worth saving. *“Give me today's forecast in Fahrenheit”* applies to that forecast.
+conversations. I give it a local Markdown store called `user_memory`. The store's description tells
+the model what to keep in `preferences.md`. *“I prefer Fahrenheit”* is worth saving. *“Give me today's
+forecast in Fahrenheit”* applies to that forecast.
 
 <MemoryModeDiagram />
 
-When memory is enabled, the SDK loads saved preferences into the model's context. In the ***default write mode***,
-it also adds tools for reading, writing, renaming, and deleting memory files alongside
-`weather_forecast`. The model decides when to call a memory tool during the regular agent loop,
-and the harness runs it and puts the result back into context.
+When memory is enabled, the SDK loads saved preferences into the model's context. In the
+***default write mode***, it also adds tools for reading, writing, renaming, and deleting
+memory files alongside `weather_forecast`. The model decides when to call a memory tool
+during the regular agent loop, and the harness runs it and puts the result back into context.
 
 Here's what `/tools` shows with the ***default write mode*** enabled.
 
@@ -338,19 +330,17 @@ Here's what `/tools` shows with the ***default write mode*** enabled.
 <h3 id="local-memory-tradeoffs">Local memory tradeoffs</h3>
 
 In default mode, a forecast can skip the preference check. Saving a preference can take
-***several passes*** to read the file, write the update, and confirm the save.
-
-For this walkthrough, I use ***`MemoryWriteMode::SeparatePass`***.
+***several passes*** to read the file, write the update, and confirm the save. For this
+walkthrough, I use MemoryWriteMode::SeparatePass to check for preferences worth saving
+in a separate model pass before the agent requests the forecast. A forecast takes
+***three passes*** to check for a preference, request the forecast, and write the
+answer. A small local model can make that extra check quick. On the same laptop, the
+delay is more noticeable with a larger model.
 
 <div className="model-prompt-equation" role="img" aria-label="Memory prompt equals the chat template applied to extraction instructions, memory store policy, saved memory, recent messages, and the latest user message">
   <strong>Memory prompt</strong> = chat template(
   extraction instructions + store policy + saved memory + recent messages + latest user message)
 </div>
-
-The SDK checks the model's quoted evidence before saving a preference. If I only share a preference,
-the harness can end the turn after confirming the save. A forecast takes ***three passes*** to check
-for a preference, request the forecast, and write the answer. A small local model can make that extra
-check quick. On the same laptop, I'd expect the delay to be more noticeable with a larger model.
 
 In a fresh conversation with memory enabled, I tell the agent where I live and that I prefer Fahrenheit. The
 terminal ***confirms each save***, and `/activity` shows the most recent one.
