@@ -5,6 +5,7 @@ featured: true
 date: "2026-12-08"
 readingTime: 11
 title: Building an Agent Harness in C++ with an Embedded Large Language Model
+shareImage: /assets/media/blog-share/agents-sdk-cpp.png
 description: "Do you know what happens after you type a request into an agent? I built my own harness to find out. I use a simple Weather Agent to show how the loop works, and the model runs on my own hardware with llama.cpp. Ask it for a forecast and the harness runs a tool that fetches it from Open-Meteo. ☀️"
 keywords: "C++ · llama.cpp · Agent Harness · Local AI · Tool Calling"
 search: agents-sdk-cpp c++ llama.cpp gguf local llm agent harness weather agent open-meteo libcurl tool calling context compaction steering memory music production retrieval rag
@@ -82,10 +83,6 @@ happens during ***large language model (LLM) inference***. Most of my career has
 brought me back to thinking more explicitly about pointers, ownership, and how long objects need to stay alive.
 I was also surprised by how many parts of C++ felt modern since I last used it. `std::filesystem` was one example.
 Working with paths felt more straightforward than I expected.
-
-It's exciting. I have a bunch of agentic projects in mind, and I want to see how far I can get with this simple
-framework. It's game-changing to have this level of ***control over the agent's behavior***. I hope this walkthrough
-inspires you to think about your own workflows and how you might use a harness to manage them!
 
 <a
   className="weather-quickstart"
@@ -220,10 +217,9 @@ prompt prefix can count twice.
 
 <h2 id="tools">Weather forecast tool</h2>
 
-A modern agent harness includes the ability to ***call tools***. The Weather Agent has a single tool
-- the `weather_forecast` tool. It takes a city name and returns a forecast for that location using
-Open-Meteo's free application programming interface (API). Optionally, the tool translates
-the forecast result into Fahrenheit.
+A modern agent harness includes the ability to ***call tools***. The Weather Agent's weather_forecast tool
+takes a city name and fetches its forecast from Open-Meteo. Optionally, set `fahrenheit` to `true` to get
+the result in Fahrenheit.
 
 From the terminal prompt, you can ***list available tools*** and see what they do with `/tools`.
 
@@ -265,12 +261,11 @@ city and sets `fahrenheit` to `true`.
 
 <h3 id="tradeoff-when-working-with-multiple-tools">Tradeoff when working with multiple tools</h3>
 
-A tradeoff in designing local agents is how much to split up the work. With a ***separate conversion
-tool***, the model must first request the forecast, then use the returned temperatures to request
-the conversion in the next iteration.
+One tradeoff in designing local agents is how much work to split across tools. With a separate conversion tool,
+the model fetches the forecast on its first pass, sends the returned temperatures to the conversion tool on
+its second, and answers on its third.
 
-In the two-pass example above, the first pass requests the forecast and converts the result, and
-the second pass uses its result to answer. This saves ***one tool call and one model pass***.
+Handling the conversion in the forecast tool saves one tool call and one model pass.
 
 <ToolCallTradeoffs />
 
@@ -329,13 +324,11 @@ Here's what `/tools` shows with the ***default write mode*** enabled.
 
 <h3 id="local-memory-tradeoffs">Local memory tradeoffs</h3>
 
-In default mode, a forecast can skip the preference check. Saving a preference can take
-***several passes*** to read the file, write the update, and confirm the save. For this
-walkthrough, I use MemoryWriteMode::SeparatePass to check for preferences worth saving
-in a separate model pass before the agent requests the forecast. A forecast takes
-***three passes*** to check for a preference, request the forecast, and write the
-answer. A small local model can make that extra check quick. On the same laptop, the
-delay is more noticeable with a larger model.
+In default mode, the model can skip the preference check. When it does save a preference,
+reading, updating, and confirming the save can take several passes. For this walkthrough I
+use `MemoryWriteMode::SeparatePass`. That gives each forecast three passes: one to check
+for a preference worth saving, one to request the forecast, and one to write the answer.
+On my laptop, that extra check is more noticeable with a larger model.
 
 <div className="model-prompt-equation" role="img" aria-label="Memory prompt equals the chat template applied to extraction instructions, memory store policy, saved memory, recent messages, and the latest user message">
   <strong>Memory prompt</strong> = chat template(
@@ -461,16 +454,9 @@ then `/sessions` to check the updated list.
 
 I hope you enjoyed following along! I certainly enjoyed preparing this guide and building a **Weather Agent**. 😁
 
-This forecast taught me how much of an agent's behavior ***comes from the harness***. I had to decide what
-the tool should handle, when to check for a preference, and how much conversation history to keep in context.
+One thing I didn't expect when I started was how much there would be to think about just to get a forecast in
+Fahrenheit. Passing fahrenheit to the tool was easy. Deciding when the agent should remember that I prefer
+Fahrenheit was the more interesting part.
 
-Working within my laptop's ***compute and memory budget*** made those choices tangible. Fetching the forecast in
-the requested unit saved a model pass. Checking for preferences added one, and a smaller context window meant
-compacting sooner. With serverless hosting like **Amazon Bedrock AgentCore Runtime**, it's easy to take compute
-capacity for granted because the hosting infrastructure scales on demand.
-
-[Amazon Web Services documentation](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-how-it-works.html)
-
-Now that I have a C++ SDK that can run a model directly, I want to use it for agentic audio projects. I also
-want to add support for local ***retrieval-augmented generation (RAG)*** and ***skills***, and explore
-how to evaluate agent behavior as I change the model or the harness.
+Now that I have the foundations of a C++ harness, I'd like to add support for local retrieval-augmented
+generation (RAG). That's the next step toward using the harness in some audio projects I have in mind with JUCE.
