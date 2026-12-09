@@ -100,10 +100,9 @@ Working with paths felt more straightforward than I expected.
 
 <h2 id="agent-loop">What is a harness?</h2>
 
-When LLMs first launched, single model calls were simple. This quickly led to conversations where not only the
-model could reference information in earlier turns, but also perform actions. The application code that manages
-this ecosystem is called a ***harness***. The **harness** manages the *conversation*, runs the *tools* the model requests,
-and decides when to hand control back to the user.
+An agent is more than a single model call. The ***harness*** is the application code that manages the
+*conversation*. It runs the *tools* the model requests, adds their results to the conversation, and decides
+when to call the model again or hand control back to the user.
 
 <HarnessDiagrams />
 
@@ -123,11 +122,10 @@ the answer. The early forecast examples use this ***two-pass loop***. We'll expa
 
 <h2 id="embedded-model">The embedded model</h2>
 
-A goal of mine is to keep the library simple. To avoid running a separate model
-server, I included the model directly in the harness. The SDK's `LlamaCppModel` class
-wraps llama.cpp so the harness can load a model from disk in the ***GGML Universal File (GGUF)***
-format and run inference in the same process.
-The model generates its response entirely on my machine.
+To avoid running a separate model server, I included the model directly in the harness. The 
+SDK's `LlamaCppModel` class wraps llama.cpp so the harness can load a model from disk in the 
+***GGML Universal File (GGUF)*** format and run inference in the same process. The model generates 
+its response entirely on my machine.
 
 The Weather Agent is a C++ executable and is easy to build. Run the commands below to build
 and execute the harness using a ***local Qwen model***:
@@ -137,10 +135,10 @@ and execute the harness using a ***local Qwen model***:
 ./build/weather_agent ~/Models/qwen2.5-3b/qwen2.5-3b-instruct-q4_k_m.gguf
 ```
 
-Finding the right model is a separate topic. During testing, I used the `Qwen-2.5-3B-Instruct`
-model from <a href="https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF" target="_blank" rel="noopener noreferrer">Hugging Face</a>.
-It has roughly ***3 billion parameters*** and is small enough to run on my laptop,
-but still capable of understanding the prompts and tool calls about weather.
+During testing, I used the `Qwen-2.5-3B-Instruct` model from 
+<a href="https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF" target="_blank" rel="noopener noreferrer">Hugging Face</a>.
+It has roughly ***3 billion parameters*** and is small enough to run on my laptop, but still capable of 
+understanding the prompts and tool calls about weather.
 
 <h3 id="model-prompt">Model prompt</h3>
 
@@ -164,14 +162,11 @@ The harness builds the model prompt by passing several pieces through the model'
   system prompt + steering + memory + conversation history + tool definitions/results)
 </div>
 
-We'll look at the ***steering, memory, and tool definitions*** in the next sections.
-
-
 <h3 id="enable-prompt-caching">Enable prompt caching</h3>
 
 `LlamaCppModel::generate` processes a prompt and streams the output to the caller. With ***prompt
 caching*** enabled, it uses llama.cpp's key-value (KV) cache to reuse parts of the prompt that were
-previously processed. This saves time and memory.
+previously processed.
 
 For example, the Weather Agent uses prompt caching, so it only processes the newer parts of the
 conversation each new turn like forecast results and new user messages. The system prompt,
@@ -217,9 +212,8 @@ prompt prefix can count twice.
 
 <h2 id="tools">Weather forecast tool</h2>
 
-A modern agent harness includes the ability to ***call tools***. The Weather Agent's weather_forecast tool
-takes a city name and fetches its forecast from Open-Meteo. Optionally, set `fahrenheit` to `true` to get
-the result in Fahrenheit.
+The Weather Agent's weather_forecast tool takes a city name and fetches its forecast from 
+Open-Meteo, optionally, returning the result in Fahrenheit.
 
 From the terminal prompt, you can ***list available tools*** and see what they do with `/tools`.
 
@@ -309,8 +303,8 @@ forecast in Fahrenheit”* applies to that forecast.
 
 When memory is enabled, the SDK loads saved preferences into the model's context. In the
 ***default write mode***, it also adds tools for reading, writing, renaming, and deleting
-memory files alongside `weather_forecast`. The model decides when to call a memory tool
-during the regular agent loop, and the harness runs it and puts the result back into context.
+memory files. The model decides when to call a memory tool during the regular agent loop, 
+and the harness runs it and puts the result back into context.
 
 Here's what `/tools` shows with the ***default write mode*** enabled.
 
@@ -326,9 +320,7 @@ Here's what `/tools` shows with the ***default write mode*** enabled.
 
 <h3 id="local-memory-tradeoffs">Local memory tradeoffs</h3>
 
-In default mode, the model can skip the preference check. When it does save a preference,
-reading, updating, and confirming the save can take several passes. For this walkthrough I
-use `MemoryWriteMode::SeparatePass`. That gives each forecast three passes: one to check
+For this walkthrough I use `MemoryWriteMode::SeparatePass`. That gives each forecast three passes: one to check
 for a preference worth saving, one to request the forecast, and one to write the answer.
 On my laptop, that extra check is more noticeable with a larger model.
 
@@ -417,11 +409,9 @@ On my laptop, I give the Weather Agent a ***4,096-token window***. That puts the
 
 <h2 id="session-recall">Recall a saved conversation</h2>
 
-Sometimes I want to pick up the earlier conversation itself. The Weather Agent saves conversations
+Sometimes I want to continue and earlier conversation. The Weather Agent saves conversations
 under `~/.weather-agent/sessions/`. After relaunching it, I run `/sessions` to list saved sessions
 and use `/resume ID` with the session identifier to reopen the one where I asked about several cities.
-Then I ask “Which cities did we compare?” The reply draws on the restored conversation. ***Durable memory*** carries
-selected information, such as the Fahrenheit preference, into a fresh conversation.
 
 <figure className="terminal-screenshot">
   <svg
@@ -449,16 +439,15 @@ selected information, such as the Fahrenheit preference, into a fresh conversati
   </svg>
 </figure>
 
-I can also choose which conversations to keep. To ***remove a saved session***, I run `/delete ID` and
-then `/sessions` to check the updated list.
+To ***remove a saved session***, I run `/delete ID` and then `/sessions` to check the updated list.
 
 <h2 id="conclusion">Conclusion</h2>
 
 I hope you enjoyed following along! I certainly enjoyed preparing this guide and building a **Weather Agent**. 😁
 
-One thing I didn't expect when I started was how much there would be to think about just to get a forecast in
-Fahrenheit. Passing fahrenheit to the tool was easy. Deciding when the agent should remember that I prefer
-Fahrenheit was the more interesting part.
+I was surprised by how much a local model shapes its harness. The 3B model sometimes missed a step when it needed
+to use one tool's output as the input to another. My Weather Agent became much more reliable once I simplified the
+toolkit and gave tasks like checking what to save in memory their own model pass.
 
 Now that I have the foundations of a C++ harness, I'd like to add support for local retrieval-augmented
 generation (RAG). That's the next step toward using the harness in some audio projects I have in mind with JUCE.

@@ -123,9 +123,10 @@ export default function About() {
         </p>
         <p>
           These days I work on a data lake house on AWS. I help build the pipelines that bring in electronic health 
-          records and genomics data. I designed the application that governs that data and led its development. I love 
-          working with researchers and engineers from different backgrounds and helping each group understand what the 
-          other needs. It has made me better at explaining complicated things in plain language.
+          records and genomics data. I’ve also built AI agents and MCP servers that help people connect to the platform,
+          whether they’re contributing data or using it. I love working with researchers and engineers from different
+          backgrounds and helping each group understand what the other needs. It has made me better at explaining
+          complicated things in plain language.
         </p>
         <p>
           Lately, I've been exploring how AI and agentic software fits into my role and always learning to keep up to date 
