@@ -2,8 +2,8 @@
 slug: agents-sdk-cpp
 visibility: public
 featured: true
-date: "2026-12-08"
-readingTime: 11
+date: "2026-12-09"
+readingTime: 8
 title: Building an agent harness in C++ with an embedded large language model
 shareImage: /assets/media/blog-share/agents-sdk-cpp.png
 description: "Do you know what happens after you type a request into an agent? I built my own harness to find out. I use a simple Weather Agent to show how the loop works, and the model runs on my own hardware with llama.cpp. Ask it for a forecast and the harness runs a tool that fetches it from Open-Meteo. ☀️"
@@ -112,8 +112,7 @@ below:
   - The harness runs the tool
   - The second pass uses the returned forecast to write an answer. 
   
-The early forecast examples use this ***two-pass loop***. We'll expand upon this later in the 
-**memory** walkthrough.
+The forecast example uses this ***two-pass loop***.
 
 <figure className="terminal-screenshot" style={{ maxWidth: 683 }}>
   <img
@@ -172,9 +171,9 @@ The harness builds the model prompt by passing several pieces through the model'
 caching*** enabled, it uses llama.cpp's key-value (KV) cache to reuse parts of the prompt that were
 previously processed.
 
-For example, the Weather Agent uses prompt caching, so it only processes the newer parts of the
-conversation each new turn like forecast results and new user messages. The system prompt,
-steering, and tool definitions are reused from the first pass.
+For example, the Weather Agent only processes the newer parts of the conversation each new turn 
+like forecast results and new user messages. The system prompt, steering, and tool definitions 
+are reused from the first pass.
 
 To enable it, set ***`prompt_cache_retention`*** when you create the model.
 
