@@ -67,7 +67,7 @@ export default function About() {
           <p className="supporting-copy">
             I love being creative, and designing software is one of my favorite ways to express myself. I build 
             apps on AWS that help researchers learn more about children's health. I write my own music and have 
-            produced, mixed, and mastered records for bands. I'm happiest when I get so caught up in an idea that 
+            produced, mixed, and mastered records for bands. I'm happiest when I get caught up in an idea that 
             I lose track of time. If that's you too, come say hi. 😁
           </p>
           <div className="actions">
@@ -130,7 +130,7 @@ export default function About() {
         <p>
           Lately, I've been exploring how AI and agentic software fits into my role and always learning to keep up to date 
           with the latest discoveries. On the <Link to="/blog">blog</Link>, I share small projects in AI agents, digital 
-          signal processing, music production, NLP, and AWS as I learn them.
+          signal processing, music production, NLP, and AWS as I learn them!
         </p>
       </section>
 
