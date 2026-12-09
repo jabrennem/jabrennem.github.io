@@ -118,19 +118,19 @@ export default function About() {
         <p className="eyebrow" id="about-heading">About</p>
         <p>
           I came to software through linguistics. Studying how language is structured led me to computational linguistics, 
-          natural language processing, and eventually computer science. That path still shapes how I work. I break complex 
-          systems into pieces, look for patterns, and figure out what they mean.
+          natural language processing (NLP), and eventually computer science. That path still shapes how I work. I like breaking 
+          a complex problem into pieces, looking for patterns, and figuring out how the pieces fit together.
         </p>
         <p>
-          These days I mostly work on a data lake house governance application on AWS, the ETL engine, front end, and back 
-          end microservices that bring EHR and genomics data in, with some agentic software and MCPs around it. What I like 
-          most is working with people from totally different backgrounds, researchers, engineers, and translating between 
-          them. It has made me pretty good at explaining complicated things in plain language.
+          These days I work on a data lake house on AWS. I help build the pipelines that bring in electronic health 
+          records and genomics data. I designed the application that governs that data and led its development. I love 
+          working with researchers and engineers from different backgrounds and helping each group understand what the 
+          other needs. It has made me better at explaining complicated things in plain language.
         </p>
         <p>
-          Music and creative technologies are another way I get to make things. I write, produce, mix, and master records, 
-          and lately I've been building the audio tools too. On the <Link to="/blog">blog</Link>, I share small projects 
-          in AI agents, digital signal processing, NLP, and AWS as I learn them.
+          Lately, I've been exploring how AI and agentic software fits into my role and always learning to keep up to date 
+          with the latest discoveries. On the <Link to="/blog">blog</Link>, I share small projects in AI agents, digital 
+          signal processing, music production, NLP, and AWS as I learn them.
         </p>
       </section>
 
