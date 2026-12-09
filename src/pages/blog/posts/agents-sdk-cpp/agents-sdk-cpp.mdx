@@ -105,9 +105,15 @@ when to call the model again or hand control back to the user.
 
 <HarnessDiagrams />
 
-In `TerminalHarness`, I use `/activity` to see what happened in the last agent loop. In the screenshot below, the first model
-pass requests a forecast for Myrtle Beach. After the harness runs the tool, the second pass uses the returned forecast to write
-the answer. The early forecast examples use this ***two-pass loop***. We'll expand upon this later in the **memory** walkthrough.
+In `TerminalHarness`, I use `/activity` to see what happened in the last agent loop. In the screenshot 
+below:
+
+  - The first model pass requests a forecast for Myrtle Beach
+  - The harness runs the tool
+  - The second pass uses the returned forecast to write an answer. 
+  
+The early forecast examples use this ***two-pass loop***. We'll expand upon this later in the 
+**memory** walkthrough.
 
 <figure className="terminal-screenshot" style={{ maxWidth: 683 }}>
   <img
@@ -121,8 +127,7 @@ the answer. The early forecast examples use this ***two-pass loop***. We'll expa
 
 <h2 id="embedded-model">The embedded model</h2>
 
-To avoid running a separate model server, I included the model directly in the harness. The 
-SDK's `LlamaCppModel` class wraps llama.cpp so the harness can load a model from disk in the 
+The SDK's `LlamaCppModel` class wraps llama.cpp so the harness can load a model from disk in the 
 ***GGML Universal File (GGUF)*** format and run inference in the same process. The model generates 
 its response entirely on my machine.
 
