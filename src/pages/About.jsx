@@ -65,9 +65,10 @@ export default function About() {
           <p className="eyebrow">Data Architect · Software Engineer · AWS Cloud</p>
           <h1>Joshua Brenneman</h1>
           <p className="supporting-copy">
-            I've spent most of my career helping researchers solve hard problems in genomics, scientific computing, 
-            and machine learning. Outside of work I write and produce music, and I build audio tools in C++. Both are 
-            ways of making something from scratch and understanding how it works.
+            I love being creative, and designing software is one of my favorite ways to express myself. I build 
+            apps on AWS that help researchers learn more about children's health. I write my own music and have 
+            produced, mixed, and mastered records for bands. I'm happiest when I get so caught up in an idea that 
+            I lose track of time. If that's you too, come say hi. 😁
           </p>
           <div className="actions">
             <div className="action-buttons">
