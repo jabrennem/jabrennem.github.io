@@ -6,6 +6,8 @@ Built with React, Vite, and React Router. Deployed to GitHub Pages via GitHub Ac
 
 GitHub repos show the code. These blog posts focus on narrative, (problem + solution, the reasoning behind the decisions, quick test)
 
+For new articles and agent-assisted first drafts, see [BLOG_STYLE_GUIDE.md](BLOG_STYLE_GUIDE.md).
+
 ## Development
 
 ```bash
