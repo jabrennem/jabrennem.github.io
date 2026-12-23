@@ -1,0 +1,259 @@
+---
+slug: plugin-manual-rag-mcp-local
+visibility: private
+title: "Learning RAG with the manuals for my music production plugins"
+description: "Explore chunking, embeddings, semantic search and citations through a local MCP server for music production plugin manuals."
+keywords: "RAG · MCP · Local AI · FastEmbed · LanceDB · Music Production"
+search: plugin manual rag mcp local music production semantic search bge fastembed lancedb embeddings retrieval chunking citations
+---
+
+import { Link } from 'react-router-dom';
+import { ArchitectureDiagram, IngestionDiagram, RetrievalDiagram } from './RagDiagrams';
+
+I've used FabFilter plugins quite a bit over the years. One thing I've always appreciated about them is that their interfaces give me a high-level explanation of what a control does, and their documentation is easy to find if I want to understand something in more detail.
+
+It made me realize that the plugin manuals I actually read tend to be the ones that are easy to get to. Music production is a hobby for me, and with limited time to mix, I'd rather spend it making music than figuring out whether a manual came with a plugin or lives somewhere on a manufacturer's website.
+
+I use plugins from companies like FabFilter, Submission Audio, Universal Audio and Softube. Each company has its own way of designing plugins and communicating how they work. I wanted a common way to ask questions about all the plugins I own while still relying on the documentation each manufacturer provides.
+
+This also gives me a practical use case to learn more about ***retrieval-augmented generation (RAG)***. In my [last article](https://jabrennem.github.io/blog/agents-sdk-cpp/), I built a C++ agent harness around a local language model because I wanted to understand what happens behind the scenes. This time, I want to understand the retrieval pipeline. By running the embedding model and vector database locally, I can experiment with it without paying for a cloud service every time I change something.
+
+<nav className="table-of-contents" aria-label="Table of contents">
+  <p className="eyebrow">On this page</p>
+  <ol>
+    <li><Link to="#the-problem-and-the-design">The problem and the design</Link></li>
+    <li><Link to="#discovering-plugins-and-manuals">Discovering plugins and manuals</Link></li>
+    <li><Link to="#ingesting-a-manual">Ingesting a manual</Link></li>
+    <li><Link to="#retrieving-the-evidence">Retrieving the evidence</Link></li>
+    <li><Link to="#walkthrough-a-fictional-compressor">Walkthrough: a fictional compressor</Link></li>
+    <li><Link to="#a-real-question-from-my-plugin-library">A real question from my plugin library</Link></li>
+    <li><Link to="#evaluating-the-retrieval-pipeline">Evaluating the retrieval pipeline</Link></li>
+    <li><Link to="#where-i-d-take-it-next">Where I'd take it next</Link></li>
+  </ol>
+</nav>
+
+<h2 id="the-problem-and-the-design">The problem and the design</h2>
+
+There are two distinct things the application needs to do:
+
+- Maintain an inventory of my installed plugins and find the documentation for them.
+- Index that documentation and retrieve relevant sections when I ask a question.
+
+I don't need to build a new chat application to do this. Claude Code or Codex can already act as the harness. They can use the ***Model Context Protocol (MCP)*** to discover and call tools that I expose from a local Python process.
+
+The [local MCP implementation](https://github.com/jabrennem/plugin-manual-rag-mcp-local) keeps the RAG implementation small. My MCP server deals with the inventory, documents and retrieval; the host agent decides when to call those tools and how to use their output in an answer.
+
+<ArchitectureDiagram />
+
+The three main pieces I want to explore in the RAG pipeline are:
+
+- ***Chunking***: how do I split a manual into useful, citable passages?
+- ***Embeddings***: how can I represent the meaning of a question or passage numerically?
+- ***Retrieval***: how do I select the passages that are most likely to answer my question?
+
+My embedding model and vector database run locally. This lets me isolate retrieval from the choice of language model. If the MCP host uses a cloud model, the conversation and any excerpts it receives are still subject to that provider's usage costs and data handling. Local RAG doesn't automatically mean local inference.
+
+<h2 id="discovering-plugins-and-manuals">Discovering plugins and manuals</h2>
+
+When I connect to the MCP server, I don't want the application to start scanning my machine or downloading documentation. Instead, I can ask the agent to refresh my plugins when I need to.
+
+There are six tools available:
+
+<table>
+  <thead><tr><th scope="col">MCP tool</th><th scope="col">What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>refresh_plugins</code></td><td>Scan the configured plugin directories and update the saved inventory</td></tr>
+    <tr><td><code>list_plugins</code></td><td>Read the saved inventory</td></tr>
+    <tr><td><code>find_manuals</code></td><td>Find local manual candidates or stage an official URL for review</td></tr>
+    <tr><td><code>import_manual</code></td><td>Import an approved PDF or HTML manual</td></tr>
+    <tr><td><code>search_manuals</code></td><td>Search the indexed passages by query, plugin and optionally version</td></tr>
+    <tr><td><code>get_manual_source</code></td><td>Retrieve a specific cited PDF page or HTML section</td></tr>
+  </tbody>
+</table>
+
+The inventory reads plugin metadata without executing any plugin. It looks for supported plugin formats such as VST3, AUv2 and CLAP in configured directories.
+
+Some manuals are bundled with a plugin. Others are hosted on the manufacturer's website as a PDF or a series of HTML pages. The agent can use its own web search capability, when available, to find a candidate on the manufacturer's website. I review the candidate, software version and manual revision before importing it.
+
+For online documentation, this implementation only accepts direct HTTPS URLs on explicitly configured official vendor domains. The selected file isn't downloaded or indexed until I approve it. It doesn't try to crawl the vendor's website or bypass an account login.
+
+<h2 id="ingesting-a-manual">Ingesting a manual</h2>
+
+Before I can retrieve anything, I need to build an index. This is the ingestion part of RAG.
+
+<IngestionDiagram />
+
+<h3 id="chunking">Chunking</h3>
+
+A typical manual contains sections describing parameters, settings and workflows. I don't want to embed the entire manual into a single vector because a particular question usually relates to a small part of it.
+
+The current implementation extracts PDF text with pypdf or parses static HTML. It splits each extracted page or HTML section into chunks of up to **180 words**, with **24 words of overlap**.
+
+For example, if a section is 400 words long, a chunking window would look roughly like this:
+
+<table>
+  <thead><tr><th scope="col">Chunk</th><th scope="col">Words (1-based)</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>1–180</td></tr>
+    <tr><td>2</td><td>157–336</td></tr>
+    <tr><td>3</td><td>313–400</td></tr>
+  </tbody>
+</table>
+
+The overlap gives a little context when a sentence or parameter description spans two chunks.
+
+I keep the original page or HTML heading attached to each chunk and don't merge text across physical PDF pages or headings. That makes it possible to trace a passage back to the source. The tradeoff is that an explanation spanning two pages might need multiple retrieved chunks.
+
+180 words is an initial setting, not necessarily the best one. One thing I want to experiment with is how the size and overlap affect the quality of the returned evidence.
+
+<h3 id="embeddings">Embeddings</h3>
+
+An ***embedding*** is a numerical representation of some text. The idea is that passages with related meanings can have similar representations, even if they don't use exactly the same words.
+
+Consider these two fictional phrases:
+
+- "How far ahead can the compressor listen for transients?"
+- "The maximum lookahead is 8 ms."
+
+The first doesn't use the word *lookahead*, but it's asking about the same concept. This is where I want to see whether semantic search can find an appropriate passage compared with simpler keyword matching.
+
+I'm using FastEmbed to run the [BGE Small English embedding model](https://huggingface.co/BAAI/bge-small-en-v1.5) on the CPU. The model is downloaded once during an explicit setup step and then loaded from the local cache.
+
+```bash
+uv run --locked python -m plugin_manual_rag \
+  --config local-data/workstation.json setup-model
+```
+
+The model turns each manual chunk into a vector of floating-point values. I store that vector alongside its original text and metadata.
+
+<h3 id="vector-storage">Vector storage</h3>
+
+I'm using [LanceDB](https://lancedb.com/) as an embedded vector database. I don't have to run a separate database server.
+
+Every indexed chunk contains its vector, the plugin identifier, software version, manual revision, the source document and its physical PDF page or HTML section. The metadata is just as important as the vector for this use case. The description of *lookahead* from a different compressor, or the same compressor's older manual, might be semantically similar while still being the wrong answer.
+
+I also keep separate tables for different embedding model identities and vector dimensions. Vectors produced by different embedding models aren't interchangeable. If I switch models, I need to build an index using the new model and embed queries using that same model.
+
+<h2 id="retrieving-the-evidence">Retrieving the evidence</h2>
+
+Now I can ask the agent a question.
+
+<RetrievalDiagram />
+
+For each search, the server embeds the query with the same model used during ingestion. LanceDB ranks passages using ***cosine distance***, which compares the direction of the query vector with the direction of each document vector. A lower distance means the vectors are closer by that measure.
+
+The server optionally filters the search to a particular plugin or software version before ranking the matching chunks. I return five results by default, with their distances and source information, to the host agent.
+
+This is the retrieval part of RAG. Generation happens in Claude or Codex, using the retrieved passages to write the answer. The server doesn't call a generation model itself. It provides a separate tool for inspecting a cited page or section.
+
+One important distinction is that a close vector isn't a confirmation that a passage answers the question. The closest result might still omit the requested information. The agent should say so instead of filling in the gap from its own knowledge.
+
+<h2 id="walkthrough-a-fictional-compressor">Walkthrough: a fictional compressor</h2>
+
+For the first test, the repository includes a fictional plugin called **Hinge Comp** and two fictional manuals. Its 1.4 manual is HTML and its 2.0 manual is a PDF. The versions deliberately disagree about the maximum lookahead, so the example can test both document ingestion and version-specific retrieval.
+
+Here's the relevant expected evidence from the fixture dataset, rather than a generated answer:
+
+<table>
+  <thead><tr><th scope="col">Plugin version</th><th scope="col">Expected maximum lookahead</th><th scope="col">Source</th></tr></thead>
+  <tbody>
+    <tr><td>1.4</td><td>4 ms</td><td>HTML section: Detector and Sidechain</td></tr>
+    <tr><td>2.0</td><td>8 ms</td><td>PDF physical page 2: Detector and Sidechain</td></tr>
+  </tbody>
+</table>
+
+The demo config uses a deterministic hashing embedder, not a semantic model, so I can test the whole retrieval flow without downloading any model weights.
+
+From the repository root:
+
+```bash
+uv sync --locked
+uv run --locked python -m plugin_manual_rag evaluate
+```
+
+To connect the same fictional example to Claude Code:
+
+```bash
+claude mcp add --transport stdio plugin-manual-rag -- \
+  uv --directory "$PWD" run --locked python -m plugin_manual_rag \
+  --config "$PWD/config.demo.json" serve
+```
+
+The intended walkthrough is:
+
+1. Ask Claude to refresh the plugin inventory and find the manual for Hinge Comp.
+2. Ask Claude to import the fictional PDF candidate. The server issues a candidate ID; approving a candidate separately prevents the model from granting itself permission to import a file.
+
+   ```bash
+   uv run --locked python -m plugin_manual_rag --config config.demo.json \
+     approve CANDIDATE_ID --version 2.0 --revision B
+   ```
+
+   Check the source and type the candidate ID in the terminal.
+3. Ask Claude to retry the import and index the manual.
+4. Ask, "What is the maximum lookahead on Hinge Comp 2.0? Cite the manual page."
+
+I can also inspect retrieval without a language model generating the answer:
+
+```bash
+uv run --locked python -m plugin_manual_rag \
+  --config config.demo.json search 'maximum lookahead' --version 2.0
+```
+
+The existing automated checks exercised the MCP SDK, ingestion and source lookup using the fictional fixtures. The native Claude Code walkthrough and testing with real plugins are still to come.
+
+{/* TODO: Insert real inventory and cited fictional query screenshots after the native MCP walkthrough. Redact paths and unrelated data. */}
+
+<h2 id="a-real-question-from-my-plugin-library">A real question from my plugin library</h2>
+
+The fictional compressor lets me check the ingestion and retrieval plumbing, but here's the kind of question I actually want to ask while mixing:
+
+> I normally use FabFilter Pro-C 3 to duck my bass against the kick. Which other compressors I already own support external sidechaining and sidechain filtering, and how would I configure them? Cite their manuals.
+
+I'm not just looking for another compressor recommendation. I want to discover alternatives within my own toolkit, excluding Pro-C 3, and understand how to use them according to their documentation.
+
+For this experiment, I'll refresh my inventory, confirm which compressors' manuals are indexed for the installed versions, and compare the agent's answer against independently checked manual sections. I'll look for three things:
+
+- Does it identify only installed compressors other than Pro-C 3 that meet both requirements?
+- Does it cite evidence for the external input, the sidechain filter and the configuration steps?
+- Does it explicitly flag plugins whose documentation is missing or inconclusive rather than assume they don't support the feature?
+
+This is a more demanding test than retrieving a single parameter definition. It requires reasoning across manuals, and the coverage of the inventory and index matters. I haven't run this test on my workstation yet.
+
+{/* TODO: Add the actual Pro-C 3 alternative query screenshot, independently verified citations, missing coverage, and a failed or inconclusive retrieval example. Do not publish proprietary excerpts. */}
+
+<h2 id="evaluating-the-retrieval-pipeline">Evaluating the retrieval pipeline</h2>
+
+I don't want to change an embedding model or chunk size just because an answer sounds better on one particular question. I'd like to have a set of questions where I already know which passages contain the correct information.
+
+I've included nine fictional questions with known evidence, including version comparisons and questions that intentionally have no documented answer. The evaluator measures retrieval separately from generation.
+
+<table>
+  <thead><tr><th scope="col">Metric</th><th scope="col">What I'm looking for</th></tr></thead>
+  <tbody>
+    <tr><td>Hit@5</td><td>Did any expected page or section appear among the first five results?</td></tr>
+    <tr><td>All evidence@5</td><td>For a comparison, did I retrieve all of the expected sources?</td></tr>
+    <tr><td>Mean reciprocal rank (MRR)</td><td>How early did the first relevant result appear?</td></tr>
+    <tr><td>Retrieval abstention accuracy</td><td>For these fixtures, did search return evidence when appropriate and no results when not?</td></tr>
+  </tbody>
+</table>
+
+In the initial automated hashing-embedder smoke test, all six answerable fictional questions returned an expected page or HTML anchor within the first five results. One unanswerable question about the compressor's CPU usage still returned passages. That's a useful regression case, because returning text and actually answering the question are different things.
+
+I wouldn't use those results to make a claim about BGE Small or real plugin manuals. The hash embedder is only a test adapter, and the real embedding model hasn't been benchmarked yet. Nor does this evaluator measure whether the host model generated a faithful answer.
+
+Once I curate questions from my own plugin manuals, I want to compare:
+
+- chunk size and overlap;
+- different local embedding models;
+- search with and without version-specific metadata filters;
+- the number of returned passages and a calibrated relevance threshold;
+- whether the added step of reranking improves the results.
+
+The point is to change one variable at a time, inspect which evidence moves up or down in the rankings, and see if the extra complexity is worth it.
+
+<h2 id="where-i-d-take-it-next">Where I'd take it next</h2>
+
+I like this use case because a small retrieval system can be genuinely useful without needing to build an entire AI application around it. The agent can help me navigate a changing plugin library in the tools I already use, while I get to experiment with what happens under the hood.
+
+The next step is to test the local semantic model using my actual manuals and evaluate the relevance of the retrieved chunks. I also want to explore how the same architecture translates to AWS using managed embedding and vector storage services. Keeping the retrieval pipeline explicit should make that comparison a lot more interesting.
