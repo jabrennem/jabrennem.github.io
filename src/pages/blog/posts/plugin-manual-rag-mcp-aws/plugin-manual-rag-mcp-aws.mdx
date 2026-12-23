@@ -1,0 +1,263 @@
+---
+slug: plugin-manual-rag-mcp-aws
+visibility: private
+title: "From local RAG to a serverless MCP service on AWS"
+description: "What does it take to run a plugin manual retrieval system without managing servers? Explore AgentCore Gateway, Lambda, Bedrock, S3 Vectors, and event-driven ingestion."
+keywords: "AWS · RAG · MCP · AgentCore · Lambda · S3 Vectors · Serverless"
+search: plugin manual rag mcp aws amazon bedrock agentcore gateway lambda titan embeddings s3 vectors dynamodb eventbridge sqs serverless ingestion iam cdk
+---
+
+import { Link } from 'react-router-dom';
+import { AwsArchitecture, UploadFlow, RetrievalFlow } from './AwsRagDiagrams';
+
+I've spent the last seven years working with AWS, primarily engineering and architecting serverless systems. Two of the biggest benefits for me have been not having to maintain the underlying infrastructure and not having to provision capacity for every change in demand.
+
+After taking the [AWS AI Practitioner exam](/blog/aws-ai-practitioner/), I became curious about what the modern AWS toolkit for AI engineering looks like in practice. I plan to pursue more AI certifications next year, but I wanted hands-on experience with the services covered in those exams rather than just knowing how to answer questions about them.
+
+In my [previous article](/blog/plugin-manual-rag-mcp-local/), I explored the fundamentals of ***retrieval-augmented generation (RAG)*** with a local MCP server for my music production plugin manuals. I could ask Claude Code or Codex to discover plugins on my workstation, index their manuals and answer questions with citations.
+
+I wanted to take that same use case and find out what it would look like to run the retrieval service on AWS. Can I operate it without managing servers or provisioning the capacity myself?
+
+The [AWS implementation](https://github.com/jabrennem/plugin-manual-rag-mcp-aws) is designed around that question. The RAG mechanics are covered in the first article, so here I want to focus on the AWS architecture: what each service is responsible for, how the services communicate, and what I'm still responsible for as the engineer.
+
+<nav className="table-of-contents" aria-label="Table of contents">
+  <p className="eyebrow">On this page</p>
+  <ol>
+    <li><Link to="#architecture">Translating the local architecture to AWS</Link></li>
+    <li><Link to="#gateway">AgentCore Gateway and Lambda</Link></li>
+    <li><Link to="#upload">Getting manuals into the cloud</Link></li>
+    <li><Link to="#ingestion">Asynchronous ingestion and reliability</Link></li>
+    <li><Link to="#storage">Where's the data stored?</Link></li>
+    <li><Link to="#retrieval">Retrieving evidence with Bedrock and S3 Vectors</Link></li>
+    <li><Link to="#walkthrough">Follow a manual through the architecture</Link></li>
+    <li><Link to="#tradeoffs">What serverless does (and doesn't) manage for me</Link></li>
+    <li><Link to="#conclusion">What I want to learn next</Link></li>
+  </ol>
+</nav>
+
+<h2 id="architecture">Translating the local architecture to AWS</h2>
+
+One thing I've enjoyed about learning RAG locally first is that the components are easy to identify. I have an embedding model, a vector database, a document registry, and a couple of Python functions to operate them. I can use those same responsibilities to reason about which AWS services I need.
+
+<table>
+  <thead><tr><th scope="col">Local</th><th scope="col">AWS</th></tr></thead>
+  <tbody>
+    <tr><td>Python MCP server (stdio)</td><td>Amazon Bedrock AgentCore Gateway (remote MCP)</td></tr>
+    <tr><td>Python tool functions</td><td>AWS Lambda</td></tr>
+    <tr><td>FastEmbed / BGE Small</td><td>Amazon Bedrock / Titan Text Embeddings V2</td></tr>
+    <tr><td>LanceDB</td><td>Amazon S3 Vectors</td></tr>
+    <tr><td>Local files</td><td>Private, versioned Amazon S3 bucket</td></tr>
+    <tr><td>SQLite inventory and registry</td><td>Amazon DynamoDB</td></tr>
+    <tr><td>Local ingestion</td><td>S3, EventBridge, SQS and Lambda</td></tr>
+    <tr><td>Local logs</td><td>Amazon CloudWatch</td></tr>
+    <tr><td>Claude Code / Codex</td><td>The same MCP client</td></tr>
+  </tbody>
+</table>
+
+<AwsArchitecture />
+
+I didn't want to move everything to AWS just because I could. A music plugin is installed on my workstation, so the client still needs access to that filesystem to discover it and locate its manual. The agent harness I'm already using still orchestrates the conversation and calls its model. AWS manages the tools, retrieval infrastructure, document library and ingestion.
+
+<h2 id="gateway">AgentCore Gateway and Lambda</h2>
+
+When I looked at AgentCore, I had to make a distinction between two capabilities: ***hosting an agent*** and ***exposing tools to an agent***.
+
+I already have an agent harness in Claude Code or Codex. It can decide which tools to call, examine returned evidence, and write a response. I don't need to deploy another agent just to sit between it and my RAG pipeline.
+
+[AgentCore Gateway](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-core-concepts.html) provides an MCP endpoint through which an agent can discover and invoke tools. It supports [Lambda function targets](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-add-target-lambda.html), so I can define a tool's input schema and implement its behavior in Python without maintaining a separate MCP web server or an API Gateway REST API.
+
+AgentCore Runtime would be a good fit if I were hosting my own agent or MCP server. In this case, Gateway and Lambda keep the architecture focused on the retrieval service.
+
+I split the implementation into two synchronous Lambda targets:
+
+- **Library tools**: provide instructions for plugin discovery, update the inventory, find missing manuals, prepare uploads and get ingestion status.
+- **Manual tools**: search the index, inspect sections or pages, and validate source citations.
+
+The ingestion Lambda is separate. It isn't an MCP target and processes documents asynchronously.
+
+The tool schema is the contract with the harness. For example, a search requires a query, with optional plugin and version filters. Gateway invokes the associated Lambda function according to that schema. My handler dispatches to the same type of explicit retrieval logic I explored locally.
+
+For authentication I opted for IAM. The client launches the [AWS SigV4 MCP proxy](https://github.com/aws/mcp-proxy-for-aws), which signs requests to Gateway with the user's existing AWS credentials. The principal needs the `bedrock-agentcore:InvokeGateway` permission on this Gateway, not permissions to call Bedrock, query S3 Vectors, or read the manual bucket directly.
+
+Gateway's own role invokes the two target functions, which have different execution roles. This keeps access to the underlying data and write operations behind the tools. For one personal collection, I don't need to build a user pool or manage groups. A multi-user service would need additional isolation and authorization; this version explicitly shares one collection among its authorized principals.
+
+<h2 id="upload">Getting manuals into the cloud</h2>
+
+I don't want to send an entire PDF through an MCP tool. I want the model to help identify the right document, without needing to read the entire thing or act as the file transfer mechanism.
+
+The discovery tool returns platform-specific guidance, including locations and plugin formats to look for. The host agent uses its own filesystem tools to scan the workstation and submits the reviewed plugin inventory to DynamoDB. From there the library can identify which installed plugin versions are missing manuals.
+
+Once I've selected and approved a manual:
+
+1. The host computes the size and SHA-256 hash of the file locally and requests an upload.
+2. The library Lambda registers the document metadata and returns a short-lived, presigned S3 POST form.
+3. The client uploads the exact selected bytes to the private S3 bucket without routing them through the model, Gateway or Lambda.
+4. It records the S3 version ID from the response and checks ingestion status for that version.
+
+The form is valid for three minutes. Its policy constrains the destination object key, metadata, exact size and expected checksum. The code uses [Boto3's generate_presigned_post](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3/client/generate_presigned_post.html). The returned signed fields are temporary credentials and must be handled accordingly. Code-side signing was tested with fake credentials; I still need to verify that S3 accepts the policy in the deployed environment.
+
+I like this pattern because it separates the **control plane** (registering an upload and tracking it through MCP) from the **data plane** (transferring the file directly to S3). Approving an upload in the host remains a distinct step.
+
+<h2 id="ingestion">Asynchronous ingestion and reliability</h2>
+
+Indexing one manual might involve parsing dozens of pages and making many embedding requests to Bedrock. Asking the user to wait for all of that inside a synchronous MCP tool call would couple two workloads that have different lifetimes.
+
+<UploadFlow />
+
+The S3 upload is the event that starts ingestion. An EventBridge rule selects object creation and deletion events for the manual prefix and sends them to an SQS queue. The ingestion Lambda consumes messages from that queue. It reads the manual, extracts pages or HTML sections, embeds chunks with Titan, and batches writes to S3 Vectors. It stores the extracted passages and a manifest in ordinary S3.
+
+SQS provides a buffer between uploads and compute. The worker can process multiple documents concurrently when there's a backlog without requiring a long-running worker process. [Lambda's SQS scaling controls](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html) make it possible to limit that concurrency; the initial configuration intentionally allows only two concurrent ingestion invocations. It uses a five-minute function timeout and a thirty-minute queue visibility timeout. Those are design settings, not measured performance.
+
+Serverless doesn't eliminate failure modes. An important part of designing an event-driven system is deciding what happens if work is repeated or interrupted.
+
+- SQS messages can be delivered more than once. Deterministic document, snapshot and chunk identifiers let retries use the same keys.
+- Writing objects to S3 and vectors to S3 Vectors isn't one transaction. The worker writes the new snapshot before publishing its active snapshot in DynamoDB.
+- The worker checks the current source object version again before publishing. Retrieval also checks the registry and current object version, so an interrupted or superseded index snapshot isn't presented as current evidence.
+- Delivery failures and repeated processing failures have separate dead-letter queues, with CloudWatch alarms. An operator can reconcile a specific source key against its current S3 state.
+
+The Lambda event source consumes one document event at a time per invocation and reports failures to SQS. A failed invocation can retry; after the configured receive limit, the message moves to the processing dead-letter queue. This uses [Lambda's SQS integration](https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html) rather than a custom polling process.
+
+The tradeoff is eventual availability: uploading a manual successfully doesn't mean it's ready to be searched. DynamoDB keeps track of the lifecycle so that the client can report whether the document is awaiting ingestion, processing, active or failed.
+
+<h2 id="storage">Where's the data stored?</h2>
+
+I initially wondered whether I could store all of the metadata in the vector database. For retrieval, I absolutely want the plugin name and software version attached to each vector. But the vector index and a document registry answer different questions.
+
+<table>
+  <thead><tr><th scope="col">Storage</th><th scope="col">Question it answers</th></tr></thead>
+  <tbody>
+    <tr><td>S3</td><td>Where is the original manual or extracted passage?</td></tr>
+    <tr><td>S3 Vectors</td><td>Which passages are semantically relevant to this query and match these filters?</td></tr>
+    <tr><td>DynamoDB</td><td>Which plugins are installed, what's indexed, and which snapshot is current?</td></tr>
+  </tbody>
+</table>
+
+For example, if the embedding step fails, I still want the client to know that a document was registered and ingestion didn't complete. I may not have any vectors yet. DynamoDB is my registry and source of lifecycle state, not a second copy of the vector index.
+
+Each vector has a chunk ID and metadata for source document and snapshot references, plugin, software version, revision and page or section information. The full extracted text stays in ordinary S3. When I retrieve a candidate vector, I fetch its corresponding passage and check that its snapshot is active before returning it.
+
+The document bucket and vector storage are encrypted; access to the manual bucket is private. S3 object versioning and the registry make it possible to manage manual replacements. Software versions and manual revisions are tracked separately; a newer manual isn't assumed to apply to an older plugin. They also introduce an operational concern: old object versions and vector snapshots still consume storage until explicitly cleaned up.
+
+<h2 id="retrieval">Retrieving evidence with Bedrock and S3 Vectors</h2>
+
+The local implementation runs the BGE embedding model through FastEmbed and searches LanceDB. Here, I call [Amazon Titan Text Embeddings V2](https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-titan-embed-text.html) through Bedrock and store the output in [S3 Vectors](https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors-getting-started.html).
+
+I don't need to host an embedding endpoint or manage the capacity of a vector database cluster. I still need to choose the model, dimensions, distance metric, filters, chunking strategy, and retrieval configuration. These are application decisions, not infrastructure decisions.
+
+<RetrievalFlow />
+
+I want to retain control of the RAG pipeline, so I've implemented the AWS integrations using Boto3 rather than Amazon Bedrock Knowledge Bases. Below is a simplified example of the two principal SDK operations, using the same embedding model and dimensions during ingestion and retrieval.
+
+```python
+import json
+import boto3
+
+bedrock = boto3.client("bedrock-runtime")
+vectors = boto3.client("s3vectors")
+
+# query is supplied by the caller.
+response = bedrock.invoke_model(
+    modelId="amazon.titan-embed-text-v2:0",
+    contentType="application/json",
+    accept="application/json",
+    body=json.dumps({
+        "inputText": query,
+        "dimensions": 1024,
+        "normalize": True,
+    }),
+)
+embedding = json.loads(response["body"].read())["embedding"]
+
+# index_arn and plugin_name are supplied by the caller.
+results = vectors.query_vectors(
+    indexArn=index_arn,
+    queryVector={"float32": embedding},
+    topK=5,
+    filter={"plugin": {"$eq": plugin_name.lower()}},
+    returnDistance=True,
+    returnMetadata=True,
+)
+```
+
+[S3 Vectors metadata filtering](https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors-metadata-filtering.html) lets me narrow candidates to the appropriate plugin and version. The full implementation also checks the configured collection, verifies active snapshots and hydrates the associated text from S3. It has an optional Bedrock reranking step and returns bounded evidence with citations to the host.
+
+This distinction matters: although the embeddings run on Bedrock, my conversational model is still in the MCP client. The retrieval Lambda doesn't call Claude to generate the final answer. It returns passages and source references, and the client can reformulate its search or inspect another section if the evidence is incomplete.
+
+<h2 id="walkthrough">Follow a manual through the architecture</h2>
+
+I want to start with the fictional Hinge Comp manual rather than upload my real plugin library while I'm still validating the system. The repository includes versioned synthetic manuals and an evaluation dataset with known answers and source pages.
+
+The infrastructure is defined with the AWS Cloud Development Kit (CDK) in TypeScript. The tool handlers and RAG pipeline are in Python; the code is split by execution responsibility so I can read the Lambda entry points without digging through the retrieval implementation.
+
+I can package the functions and inspect the CloudFormation template locally:
+
+```bash
+uv sync --locked
+bash infrastructure/package-lambda.sh
+npm --prefix infrastructure ci
+npm --prefix infrastructure test
+npm --prefix infrastructure run synth
+```
+
+The artifact-free synth covers the storage and event infrastructure. The full stack adds the Lambda functions and Gateway targets once the packaged ZIP is stored in a private deployment artifact bucket and referenced by version. The repository README documents the CDK context parameters, region prerequisites, and cleanup instructions. Deployment and paid integration tests are separate, explicit steps.
+
+Once the sandbox is deployed, the workflow I want to verify is:
+
+1. Use the configured AWS profile and stack's Gateway URL to register the remote MCP service with Claude Code.
+
+   ```bash
+   claude mcp add --transport stdio plugin-manuals-aws -- \
+     uvx mcp-proxy-for-aws-cli@2.0.1 "$GATEWAY_URL" \
+     --service bedrock-agentcore --region "$AWS_REGION"
+   ```
+
+2. Register and approve the fictional Hinge Comp 1.4 PDF (revision A). Upload it using the returned S3 form; inspect the resulting S3 object and version.
+3. Observe the queued event and the worker's processing in CloudWatch. Confirm that the registry marks the exact uploaded version active.
+4. Ask whether Hinge Comp 1.4 supports an external sidechain and check the returned citation against the fictional manual.
+5. Verify what happens with a repeated upload, a replacement of the same revision, and an intentionally failed synthetic ingestion. Inspect whether the intended snapshot is current and how the failure becomes visible.
+
+{/* TODO: Add screenshots of the deployed Gateway tools, the S3/SQS/CloudWatch stages and the actual cited MCP response. Redact identifiers, keys, signed forms and any manual content that is not fictional. */}
+
+The offline checks have passed: 46 Python tests and four CDK tests, with two paid AWS integration checks skipped. Those test results are from the development implementation, not a deployed AWS system. The complete cloud workflow, including IAM authorization, real S3 upload, model responses, scaling behavior and citation inspection, still needs an acceptance test.
+
+Once both versions work against my real library, I'd like to ask the same question from the first article again:
+
+> I normally use FabFilter Pro-C 3 to duck my bass against the kick. Which other compressors I already own support external sidechaining and sidechain filtering, and how would I configure them? Cite their manuals.
+
+I can compare the evidence from the local and AWS implementations, with the same manuals and expected sources. The embedding models and initial chunk settings differ, so I'd control those variables before attributing retrieval-quality differences to the hosting architecture.
+
+<h2 id="tradeoffs">What serverless does (and doesn't) manage for me</h2>
+
+So, what have I gained by taking a RAG pipeline to AWS?
+
+<table>
+  <thead><tr><th scope="col">AWS manages</th><th scope="col">I still manage</th></tr></thead>
+  <tbody>
+    <tr><td>Gateway and Lambda execution infrastructure</td><td>Tool schemas, authorization, timeouts and concurrency settings</td></tr>
+    <tr><td>Embedding model hosting</td><td>Model selection, request rates, dimensions and evaluation</td></tr>
+    <tr><td>Vector storage and similarity search</td><td>Snapshot lifecycle, filtering, index design and relevance</td></tr>
+    <tr><td>Event delivery and queuing</td><td>Idempotency, failure recovery and eventual consistency</td></tr>
+    <tr><td>Managed document and registry storage</td><td>Access policies, retention, recovery and costs</td></tr>
+  </tbody>
+</table>
+
+For this workload, I'd rather not run a server or leave a model endpoint running when I'm not mixing. Ingestion tends to happen in bursts when I add or update plugins, while retrieval is intermittent. On-demand compute and a queue are a natural fit. But scaling is bounded by Lambda concurrency, service quotas and the latency of the individual SDK calls. More concurrent workers can also drive higher request rates against Bedrock.
+
+The other difference from the local version is cost. There are usage charges for the managed services, including Gateway, Lambda, embedding requests, vector writes and queries, DynamoDB and logs. Retained documents, backups and vectors can incur storage charges even if I don't ask a question. I don't want to confuse no continuously-running server with no ongoing costs. I'll use the [AgentCore](https://aws.amazon.com/bedrock/agentcore/pricing/), [Bedrock](https://aws.amazon.com/bedrock/pricing/) and [S3](https://aws.amazon.com/s3/pricing/) pricing pages, alongside the other service rates in the deployment region, when I have an actual workload.
+
+For a meaningful cloud experiment, I want to record:
+
+- Time from an upload to an active snapshot, including queue and embedding time.
+- End-to-end search latency at p50 and p95, and cold vs. warm invocations.
+- The number of chunks, vector requests and model input tokens per run.
+- Estimated service cost based on observed usage and the relevant pricing, clearly distinguished from billed cost.
+
+{/* TODO: Add measured results after the synthetic sandbox and workstation experiments. Record region, corpus, test conditions, sample sizes, model and settings. No estimated or mocked value should be presented as measured. */}
+
+<h2 id="conclusion">What I want to learn next</h2>
+
+The local project is a useful place to experiment with retrieval algorithms themselves. The AWS project raises a different set of engineering questions: how the same pipeline can run on managed services, how to make it observable, and how to recover when processing fails partway through.
+
+I want to keep that distinction as I move into AI engineering. The RAG pipeline isn't made better simply because it's running on AWS. The interesting question is whether the serverless architecture makes it easier to operate and evolve it without taking on infrastructure maintenance and capacity planning for an application I use occasionally.
+
+That's what I want to explore in the live tests.
