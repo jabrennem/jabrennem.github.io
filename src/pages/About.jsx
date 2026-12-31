@@ -148,7 +148,7 @@ export default function About() {
               <div className="employer-roles">
                 {group.roles.map((role, roleIndex) => (
                   <div className="role-entry" key={`${group.employer}-${role.title}`}>
-                    <details className="role" name="experience-jobs">
+                    <details className="role" name="experience-jobs" open={groupIndex === 0 && roleIndex === 0}>
                       <summary className="role-summary">
                         <span className="role-title">{role.title}</span>
                         <span className="role-meta">
